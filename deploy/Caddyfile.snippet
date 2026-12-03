@@ -1,0 +1,15 @@
+finana.space {
+	encode zstd gzip
+	handle /api/* {
+		reverse_proxy localhost:3030
+	}
+	handle {
+		root * C:/Users/Administrator/metrafinance/apps/web/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+www.finana.space {
+	redir https://finana.space{uri} permanent
+}
