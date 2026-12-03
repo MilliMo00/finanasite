@@ -9,7 +9,8 @@ module.exports = {
       interpreter: 'node',
       max_memory_restart: '512M',
       restart_delay: 5000,
-      env: { NODE_ENV: 'production' },
+      // pm2 runs as a Windows service whose default %TEMP% isn't writable; tsx needs it for its IPC socket.
+      env: { NODE_ENV: 'production', TEMP: 'C:\\Windows\\Temp', TMP: 'C:\\Windows\\Temp' },
     },
   ],
 };
