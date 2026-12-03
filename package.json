@@ -1,0 +1,28 @@
+{
+  "name": "metra-business-hub",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace=@metra/api & npm run dev --workspace=@metra/web & wait",
+    "dev:api": "npm run dev --workspace=@metra/api",
+    "dev:web": "npm run dev --workspace=@metra/web",
+    "build": "npm run build --workspace=@metra/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate --workspace=@metra/api",
+    "db:migrate": "npm run db:migrate --workspace=@metra/api",
+    "db:seed": "npm run db:seed --workspace=@metra/api"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}

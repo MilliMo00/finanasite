@@ -1,0 +1,137 @@
+import type { FastifyInstance } from 'fastify';
+import { and, desc, eq, isNull, or, sql, count } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
+import { accountInputSchema, listQuerySchema, transferInputSchema } from '@metra/shared';
+import { Decimal } from '@metra/finance-engine';
+import type { Db } from '../../db/client';
+import { expenses, financialAccounts, partnerContributions, payments, transfers } from '../../db/schema';
+import { auditCtx, WRITE_ROLES } from '../../plugins/auth';
+import { insertAudited, softDeleteAudited, updateAudited } from '../../lib/audited';
+import { assertAsset, assertInOrg, getOr404 } from '../../lib/scope';
+import { resolveFxRate } from '../../lib/fx';
+import { conflict } from '../../lib/errors';
+import { accountBalances } from './ledger';
+
+const idParam = z.object({ id: z.string().uuid() });
+type Account = typeof financialAccounts.$inferSelect;
+
+export default async function accountRoutes(app: FastifyInstance, { db }: { db: Db }) {
+  app.addHook('preHandler', app.requireAuth);
+  const write = { preHandler: app.requireRole(...WRITE_ROLES) };
+
+  app.get('/accounts', async (req) => accountBalances(db, req.auth!.organizationId));
+
+  app.post('/accounts', write, async (req, reply) => {
+    const input = accountInputSchema.parse(req.body);
+    const org = req.auth!.organizationId;
+    const row = await db.transaction(async (tx) => {
+      await assertAsset(tx, org, input.currency);
+      return insertAudited(tx, financialAccounts, { ...input, organizationId: org }, auditCtx(req), 'financial_account');
+    });
+    return reply.code(201).send(row);
+  });
+
+  app.put('/accounts/:id', write, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const input = accountInputSchema.parse(req.body);
+    const org = req.auth!.organizationId;
+    return db.transaction(async (tx) => {
+      const before = await getOr404<Account>(tx, financialAccounts, id, org, 'Account');
+      if (input.currency !== before.currency && (await accountUsage(tx, id)) > 0) {
+        throw conflict('The currency of an account with transactions cannot be changed');
+      }
+      await assertAsset(tx, org, input.currency);
+      return updateAudited(tx, financialAccounts, before, input, auditCtx(req), 'financial_account');
+    });
+  });
+
+  app.delete('/accounts/:id', write, async (req) => {
+    const { id } = idParam.parse(req.params);
+    await db.transaction(async (tx) => {
+      const before = await getOr404<Account>(tx, financialAccounts, id, req.auth!.organizationId, 'Account');
+      if ((await accountUsage(tx, id)) > 0) throw conflict('This account has transactions. Mark it inactive instead.');
+      await softDeleteAudited(tx, financialAccounts, before, auditCtx(req), 'financial_account');
+    });
+    return { ok: true };
+  });
+
+  // ---- Transfers ---------------------------------------------------------
+  const fromAcc = alias(financialAccounts, 'from_acc');
+  const toAcc = alias(financialAccounts, 'to_acc');
+
+  app.get('/transfers', async (req) => {
+    const q = listQuerySchema.parse(req.query);
+    const conds = [eq(transfers.organizationId, req.auth!.organizationId), isNull(transfers.deletedAt)];
+    if (q.from) conds.push(sql`${transfers.occurredOn} >= ${q.from}`);
+    if (q.to) conds.push(sql`${transfers.occurredOn} <= ${q.to}`);
+    if (q.accountId) conds.push(or(eq(transfers.fromAccountId, q.accountId), eq(transfers.toAccountId, q.accountId))!);
+    return db
+      .select({ transfer: transfers, fromAccountName: fromAcc.name, toAccountName: toAcc.name })
+      .from(transfers)
+      .innerJoin(fromAcc, eq(fromAcc.id, transfers.fromAccountId))
+      .innerJoin(toAcc, eq(toAcc.id, transfers.toAccountId))
+      .where(and(...conds))
+      .orderBy(desc(transfers.occurredOn), desc(transfers.createdAt))
+      .limit(q.pageSize)
+      .offset((q.page - 1) * q.pageSize)
+      .then((rows) => rows.map((r) => ({ ...r.transfer, fromAccountName: r.fromAccountName, toAccountName: r.toAccountName })));
+  });
+
+  /** Transfers between own accounts: never income or expense. Values in each account's own currency. */
+  async function buildTransfer(tx: Parameters<Parameters<Db['transaction']>[0]>[0], org: string, body: unknown) {
+    const input = transferInputSchema.parse(body);
+    const from = (await assertInOrg<Account>(tx, financialAccounts, input.fromAccountId, org, 'fromAccountId'))!;
+    const to = (await assertInOrg<Account>(tx, financialAccounts, input.toAccountId, org, 'toAccountId'))!;
+    const amountReceived = input.amountReceived ?? input.amountSent;
+    const fxRate = await resolveFxRate(tx, org, from.currency, input.occurredOn, null, 'amountSent');
+    return {
+      occurredOn: input.occurredOn,
+      fromAccountId: from.id,
+      toAccountId: to.id,
+      amountSent: input.amountSent,
+      currencySent: from.currency,
+      amountReceived: from.currency === to.currency && !input.amountReceived ? input.amountSent : amountReceived,
+      currencyReceived: to.currency,
+      fxRate,
+      amountUsd: new Decimal(input.amountSent).times(fxRate).toFixed(4),
+      notes: input.notes ?? null,
+    };
+  }
+
+  app.post('/transfers', write, async (req, reply) => {
+    const org = req.auth!.organizationId;
+    const row = await db.transaction(async (tx) =>
+      insertAudited(tx, transfers, { ...(await buildTransfer(tx, org, req.body)), organizationId: org, createdBy: req.auth!.userId }, auditCtx(req), 'transfer'),
+    );
+    return reply.code(201).send(row);
+  });
+
+  app.put('/transfers/:id', write, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const org = req.auth!.organizationId;
+    return db.transaction(async (tx) => {
+      const before = await getOr404<typeof transfers.$inferSelect>(tx, transfers, id, org, 'Transfer');
+      return updateAudited(tx, transfers, before, await buildTransfer(tx, org, req.body), auditCtx(req), 'transfer');
+    });
+  });
+
+  app.delete('/transfers/:id', write, async (req) => {
+    const { id } = idParam.parse(req.params);
+    await db.transaction(async (tx) => {
+      const before = await getOr404<typeof transfers.$inferSelect>(tx, transfers, id, req.auth!.organizationId, 'Transfer');
+      await softDeleteAudited(tx, transfers, before, auditCtx(req), 'transfer');
+    });
+    return { ok: true };
+  });
+}
+
+async function accountUsage(tx: Parameters<Parameters<Db['transaction']>[0]>[0], id: string) {
+  const counts = await Promise.all([
+    tx.select({ n: count() }).from(payments).where(and(eq(payments.accountId, id), isNull(payments.deletedAt))),
+    tx.select({ n: count() }).from(expenses).where(and(eq(expenses.accountId, id), isNull(expenses.deletedAt))),
+    tx.select({ n: count() }).from(transfers).where(and(or(eq(transfers.fromAccountId, id), eq(transfers.toAccountId, id)), isNull(transfers.deletedAt))),
+    tx.select({ n: count() }).from(partnerContributions).where(and(eq(partnerContributions.accountId, id), isNull(partnerContributions.deletedAt))),
+  ]);
+  return counts.reduce((s, [r]) => s + r!.n, 0);
+}

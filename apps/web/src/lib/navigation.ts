@@ -1,0 +1,85 @@
+import {
+  BarChart3, Boxes, Briefcase, CalendarClock, CalendarRange, Clapperboard, FileText, Gauge, Handshake, LineChart,
+  Megaphone, PiggyBank, Plug, Receipt, Repeat, Server, Settings, TrendingUp, Users, Wallet, type LucideIcon,
+} from 'lucide-react';
+import { t } from '@/lib/i18n';
+
+export interface ModuleDef {
+  path: string;
+  label: string;
+  icon: LucideIcon;
+  /** One-line plain-language description shown in page headers. */
+  description: string;
+  /** Delivery phase (for modules still being built). */
+  phase: number;
+}
+
+export interface NavGroup {
+  label: string | null;
+  items: ModuleDef[];
+}
+
+export const NAV: NavGroup[] = [
+  {
+    label: null,
+    items: [{ path: '/', label: t('Overview'), icon: Gauge, phase: 2, description: t('The whole business at a glance: money in, money out, profit and what is coming up.') }],
+  },
+  {
+    label: t('Money'),
+    items: [
+      { path: '/finance', label: t('Finance'), icon: Wallet, phase: 2, description: t('Accounts, cash balance, transfers between accounts and crypto payments.') },
+      { path: '/income', label: t('Income'), icon: TrendingUp, phase: 2, description: t('Every payment received from customers, including refunds.') },
+      { path: '/expenses', label: t('Expenses'), icon: Receipt, phase: 2, description: t('Every payment the business has made, by category and department.') },
+      { path: '/recurring', label: t('Recurring Expenses'), icon: Repeat, phase: 3, description: t('Subscriptions and regular bills, with upcoming payment dates.') },
+      { path: '/planned', label: t('Planned Expenses'), icon: CalendarClock, phase: 3, description: t('Future costs you expect to pay. They never affect actual profit until paid.') },
+      { path: '/budgets', label: t('Budgets'), icon: PiggyBank, phase: 3, description: t('Monthly spending limits per department compared with actual spending.') },
+    ],
+  },
+  {
+    label: t('Customers & Product'),
+    items: [
+      { path: '/customers', label: t('Customers'), icon: Users, phase: 4, description: t('Paying customers, their subscriptions, payment history and lifetime revenue.') },
+      { path: '/products', label: t('Products'), icon: Boxes, phase: 4, description: t('Revenue, customers and profitability per product.') },
+      { path: '/saas', label: t('SaaS Analytics'), icon: BarChart3, phase: 4, description: t('MRR, churn, LTV, CAC and other subscription metrics — explained simply.') },
+    ],
+  },
+  {
+    label: t('Growth'),
+    items: [
+      { path: '/marketing', label: t('Marketing'), icon: Megaphone, phase: 5, description: t('Campaigns, ad spend, acquired customers and return on investment.') },
+      { path: '/content', label: t('Content Production'), icon: Clapperboard, phase: 5, description: t('Content projects, creators and production costs.') },
+    ],
+  },
+  {
+    label: t('Operations'),
+    items: [
+      { path: '/infrastructure', label: t('Infrastructure'), icon: Server, phase: 5, description: t('Servers, hosting, domains, APIs and other technical costs.') },
+      { path: '/team', label: t('Team & Salaries'), icon: Briefcase, phase: 5, description: t('Team members, salaries, bonuses and contractor payments.') },
+      { path: '/partners', label: t('Partners & Profit'), icon: Handshake, phase: 5, description: t('Partner shares, contributions and transparent profit distributions.') },
+    ],
+  },
+  {
+    label: t('Planning'),
+    items: [
+      { path: '/forecast', label: t('Financial Forecast'), icon: LineChart, phase: 3, description: t('3–36 month projections in conservative, base and aggressive scenarios.') },
+      { path: '/reports', label: t('Reports'), icon: FileText, phase: 6, description: t('Profit & loss, cash flow and exportable financial reports.') },
+    ],
+  },
+  {
+    label: t('System'),
+    items: [
+      { path: '/integrations', label: t('Integrations'), icon: Plug, phase: 1, description: t('Connections to external systems. The app works fully without them.') },
+      { path: '/settings', label: t('Settings'), icon: Settings, phase: 1, description: t('Your profile, organization and audit history.') },
+    ],
+  },
+];
+
+export const ALL_MODULES = NAV.flatMap((g) => g.items);
+export const moduleByPath = (path: string) => ALL_MODULES.find((m) => m.path === path);
+
+export const QUICK_ACTIONS = [
+  { label: t('Add Income'), path: '/income?new=1', icon: TrendingUp },
+  { label: t('Add Expense'), path: '/expenses?new=1', icon: Receipt },
+  { label: t('Add Recurring Expense'), path: '/recurring?new=1', icon: Repeat },
+  { label: t('Add Planned Expense'), path: '/planned?new=1', icon: CalendarRange },
+] as const;
