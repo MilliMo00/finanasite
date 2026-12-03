@@ -7,3 +7,4 @@ export * from './team';
 export * from './finance';
 export * from './planning';
 export * from './system';
+export * from './metra';
