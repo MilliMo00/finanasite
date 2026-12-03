@@ -83,7 +83,8 @@ export default fp(async function authPlugin(app: FastifyInstance, opts: { db: Db
   app.addHook('onRequest', async (req) => {
     // CSRF: state-changing requests must carry a custom header (cannot be sent cross-site
     // without a CORS preflight, which this API never grants) and, if present, a known Origin.
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    // Webhooks come from other servers and are verified by the provider's signature instead.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.url.startsWith('/api/webhooks/')) {
       if (req.headers[CSRF_HEADER] !== CSRF_VALUE) throw forbidden('Missing CSRF header');
       const origin = req.headers.origin;
       if (origin && !allowedOrigins.has(origin) && origin !== `${req.protocol}://${req.headers.host}`) {

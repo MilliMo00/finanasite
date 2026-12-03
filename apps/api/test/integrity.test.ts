@@ -62,11 +62,12 @@ describe('database integrity rules', () => {
 });
 
 describe('integrations', () => {
-  it('lists placeholders as not connected and unimplemented', async () => {
+  it('lists integrations as not connected; only TriBit is implemented', async () => {
     const res = await owner.get('/api/integrations');
     expect(res.statusCode).toBe(200);
     const list = res.json() as any[];
     expect(list.map((i) => i.provider).sort()).toEqual(['metra_ai', 'tribit']);
-    expect(list.every((i) => i.status === 'not_connected' && i.implemented === false)).toBe(true);
+    expect(list.every((i) => i.status === 'not_connected')).toBe(true);
+    expect(Object.fromEntries(list.map((i) => [i.provider, i.implemented]))).toEqual({ metra_ai: false, tribit: true });
   });
 });

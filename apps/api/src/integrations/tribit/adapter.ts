@@ -1,21 +1,20 @@
 import type { IntegrationAdapter } from '../types';
 
 /**
- * TriBit crypto payment connector — NOT IMPLEMENTED.
- * Will be built strictly from TriBit's official API & webhook documentation once provided.
- * No endpoints or payload fields are assumed here.
+ * TriBit crypto payments — built from the official docs (docs.trybit.com, API v2).
+ * Sync: invoice/merchant/list every 10 minutes. Instant updates: POSTBACK, verified with the
+ * project SECRET KEY, then the invoice is re-read from the API. See ./sync.ts.
  */
 export const tribitAdapter: IntegrationAdapter = {
   provider: 'tribit',
   displayName: 'TriBit',
   description: 'Import cryptocurrency payments, confirmations, refunds and provider fees from TriBit.',
   capabilities: [
-    'Crypto payment synchronization',
-    'Transaction status',
-    'Payment confirmation',
-    'Refund information (if supported)',
-    'Transaction references',
-    'Provider fees (if available)',
+    'Paid invoices become crypto payments and income',
+    'Original amount, network, rate and USD value',
+    'TriBit service and network fees',
+    'Transaction hashes and order IDs',
+    'Instant updates via POSTBACK, check every 10 minutes',
   ],
-  implemented: false,
+  implemented: true,
 };

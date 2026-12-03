@@ -9,7 +9,7 @@ import { AppError } from './lib/errors';
 import authPlugin from './plugins/auth';
 import authRoutes from './modules/auth/routes';
 import systemRoutes from './modules/system/routes';
-import integrationRoutes from './modules/integrations/routes';
+import integrationRoutes, { webhookRoutes } from './modules/integrations/routes';
 import multipart from '@fastify/multipart';
 import referenceRoutes from './modules/reference/routes';
 import accountRoutes from './modules/finance/accounts';
@@ -65,7 +65,8 @@ export async function buildApp({ db, config }: { db: Db; config: Config }) {
 
   await app.register(systemRoutes, { prefix: '/api', db });
   await app.register(authRoutes, { prefix: '/api/auth', db, config });
-  await app.register(integrationRoutes, { prefix: '/api/integrations', db });
+  await app.register(integrationRoutes, { prefix: '/api/integrations', db, config });
+  await app.register(webhookRoutes, { prefix: '/api/webhooks', db, config });
   await app.register(referenceRoutes, { prefix: '/api', db });
   await app.register(accountRoutes, { prefix: '/api', db });
   await app.register(incomeRoutes, { prefix: '/api/income', db });

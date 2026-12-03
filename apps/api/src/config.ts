@@ -11,6 +11,10 @@ const schema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
+  /** Key for encrypting integration credentials at rest (any long random string). Connecting integrations is refused without it. */
+  INTEGRATIONS_SECRET: z.string().min(32).optional(),
+  /** Public base URL used to show webhook addresses (defaults to WEB_ORIGIN). */
+  PUBLIC_URL: z.string().url().optional(),
 });
 
 export type Config = z.infer<typeof schema>;

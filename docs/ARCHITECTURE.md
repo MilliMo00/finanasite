@@ -92,6 +92,8 @@ All business tables carry `organization_id` (multi-tenant ready), `created_at/up
 
 **Exports** (`/api/exports/:dataset`): income, expenses, transfers, customers, subscriptions as UTF-8 CSV with BOM; deleted rows excluded; cells starting with `= + - @` are prefixed with `'` (formula-injection guard); every export writes an `export` audit entry with range and row count. Column names stay English.
 
+**TriBit** (`apps/api/src/integrations/tribit/`, built from docs.trybit.com API v2). Keys (API KEY, SHOP ID, SECRET KEY) are entered on the Integrations page and stored AES-256-GCM-encrypted (`INTEGRATIONS_SECRET`). Sync: `invoice/merchant/list` in 30-day windows, every 10 minutes and on demand; first run from the chosen start date, later runs re-read the last 3 days. Instant updates: POSTBACK to `/api/webhooks/tribit/<random id>` — the JWT `token` (HS256, SECRET KEY) is required, then the invoice is re-read via `invoice/merchant/info`; the body itself is never trusted. Mapping: `paid`/`overpaid` → confirmed crypto transaction + completed income (amount_paid in the asset, rate = amount_paid_usd / amount_paid, provider fee = service_fee_usd, network fee = fee); `partial` → confirming (not income yet); `created`/`canceled` only update existing records. Asset = currency code before `_` (USDT_TRC20 → USDT, network TRC20). Each asset gets a "TriBit <asset>" provider account and a USD rate for the day. Idempotent per invoice (`imported_records` + advisory lock); test-mode invoices skipped unless enabled; records the user deleted are not re-imported.
+
 **Interface language.** `apps/web/src/lib/i18n.ts`: English source strings are the keys, `locales/ru.ts` holds translations; missing keys fall back to English. Locale = `localStorage['metra.locale']`, else browser language; switching reloads the page. API messages are translated client-side by pattern (`tServer`). Default reference names (categories, departments) are stored in English — cost areas match on them — and translated only for display (`tName`).
 
 ## 6. Roles
@@ -106,4 +108,4 @@ All business tables carry `organization_id` (multi-tenant ready), `created_at/up
 | 4 | Customers, Products, SaaS analytics (no sales pipeline: this is a finance tool) | ✅ Done |
 | 5 | Marketing, Content, Infrastructure, Team & Salaries, Partners & Profit distributions | ✅ Done |
 | 6 | Reports (P&L, cash flow, period comparison), CSV exports, financial alerts; RU/EN interface | ✅ Done |
-| 7 | METRA AI and TriBit adapters (once docs + credentials are available) | Next — blocked on official docs |
+| 7 | TriBit adapter ✅ (from official docs); METRA AI adapter — waiting for its event format | In progress |

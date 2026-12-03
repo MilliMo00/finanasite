@@ -30,7 +30,7 @@ export function valueCrypto(amount: string, rate: string, networkFeeCrypto: stri
   return { grossValueUsd: gross.toFixed(4), networkFeeUsd: networkFeeUsd.toFixed(4), netAmountUsd: net.toFixed(4) };
 }
 
-async function buildCrypto(tx: Tx, org: string, raw: unknown) {
+export async function buildCrypto(tx: Tx, org: string, raw: unknown) {
   const input = cryptoInputSchema.parse(raw);
   await assertAsset(tx, org, input.assetCode, 'assetCode');
   await assertInOrg(tx, customers, input.customerId, org, 'customerId');
@@ -86,7 +86,7 @@ function paymentFromCrypto(c: Awaited<ReturnType<typeof buildCrypto>>['values'])
 }
 
 /** Keep the linked income record consistent with the crypto transaction's status. */
-async function syncLinkedPayment(tx: Tx, org: string, row: CryptoTx, values: Awaited<ReturnType<typeof buildCrypto>>['values'], recordAsIncome: boolean, ctx: AuditContext, userId: string | null) {
+export async function syncLinkedPayment(tx: Tx, org: string, row: CryptoTx, values: Awaited<ReturnType<typeof buildCrypto>>['values'], recordAsIncome: boolean, ctx: AuditContext, userId: string | null) {
   const confirmed = values.paymentStatus === 'confirmed';
   let linked = row.paymentId ? await getOr404<Payment>(tx, payments, row.paymentId, org, 'Linked payment').catch(() => null) : null;
 
