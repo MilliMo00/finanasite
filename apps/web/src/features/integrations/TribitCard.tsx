@@ -76,6 +76,7 @@ export function TribitActions({ view, canAdmin, canWrite }: { view: TribitView; 
         <div className="rounded-lg border border-border px-3 py-2.5 text-[12.5px]">
           <div className="mb-1 font-medium text-ink">{t('Notification URL for TriBit')}</div>
           <div className="mb-1.5 text-ink-subtle">{t('Paste it in TriBit: project → settings → Integration & API → notification URL (JSON).')}</div>
+          <Alert tone="warning">{t('Not for the METRA AI project: its notification URL credits customer balances in METRA. Replacing it stops top-ups from arriving. For that project the check every 10 minutes is enough.')}</Alert>
           <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded bg-surface-muted px-2 py-1 text-[12px]">{view.settings.webhookUrl}</code>
             <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard.writeText(view.settings!.webhookUrl); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>

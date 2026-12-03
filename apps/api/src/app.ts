@@ -31,6 +31,7 @@ import { campaignRoutes, contentProjectRoutes, contentRoutes, infrastructureRout
 import { employeeRoutes, teamRoutes } from './modules/operations/team';
 import { partnerRoutes } from './modules/operations/partners';
 import { alertRoutes, exportRoutes, reportRoutes } from './modules/reports/routes';
+import metraRoutes from './modules/metra/routes';
 
 export async function buildApp({ db, config }: { db: Db; config: Config }) {
   const app = Fastify({
@@ -95,6 +96,7 @@ export async function buildApp({ db, config }: { db: Db; config: Config }) {
   await app.register(reportRoutes, { prefix: '/api/reports', db });
   await app.register(alertRoutes, { prefix: '/api/alerts', db });
   await app.register(exportRoutes, { prefix: '/api/exports', db });
+  await app.register(metraRoutes, { prefix: '/api/metra', db });
 
   return app;
 }

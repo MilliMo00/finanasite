@@ -24,6 +24,7 @@ const IMPLEMENTED: Record<string, ComponentType> = {
   '/customers': page(() => import('@/features/customers/CustomersPage'), 'CustomersPage'),
   '/products': page(() => import('@/features/customers/ProductsPage'), 'ProductsPage'),
   '/saas': page(() => import('@/features/customers/SaasPage'), 'SaasPage'),
+  '/metra': page(() => import('@/features/metra/MetraPage'), 'MetraPage'),
   '/marketing': page(() => import('@/features/operations/AreaPages'), 'MarketingPage'),
   '/content': page(() => import('@/features/operations/AreaPages'), 'ContentPage'),
   '/infrastructure': page(() => import('@/features/operations/AreaPages'), 'InfrastructurePage'),

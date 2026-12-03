@@ -6,6 +6,7 @@ import { formatDateTime } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { useMe } from '@/features/auth/useAuth';
 import { TribitActions, type TribitView } from '@/features/integrations/TribitCard';
+import { MetraActions } from '@/features/integrations/MetraCard';
 
 interface IntegrationView {
   id: string;
@@ -20,7 +21,7 @@ interface IntegrationView {
   lastError: string | null;
   lastErrorAt: string | null;
   hasCredentials: boolean;
-  settings: TribitView['settings'];
+  settings: (TribitView['settings'] & { baseUrl?: string }) | null;
   lastRun: TribitView['lastRun'];
 }
 
@@ -82,6 +83,7 @@ export function IntegrationsPage() {
 
               <div className="mt-auto pt-4">
                 {i.implemented && i.provider === 'tribit' && <TribitActions view={i} canAdmin={canAdmin} canWrite={canWrite} />}
+                {i.implemented && i.provider === 'metra_ai' && <MetraActions view={i} canAdmin={canAdmin} canWrite={canWrite} />}
                 {!i.implemented && (
                   <div className="flex items-start gap-2 rounded-lg bg-surface-muted px-3 py-2.5 text-[12.5px] text-ink-muted">
                     <FileQuestion className="mt-0.5 size-4 shrink-0" />

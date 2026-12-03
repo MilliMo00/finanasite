@@ -12,6 +12,8 @@ import { badRequest, notFound } from '../../lib/errors';
 import { open, seal } from '../../lib/secretbox';
 import { checkKey, TribitError } from '../../integrations/tribit/client';
 import { handleTribitPostback, runTribitSync, settingsOf, type TribitCredentials, type TribitSettings } from '../../integrations/tribit/sync';
+import { fetchExport, METRA_DEFAULT_URL, MetraError } from '../../integrations/metra-ai/client';
+import { metraSettingsOf, runMetraSync, type MetraCredentials, type MetraSettings } from '../../integrations/metra-ai/sync';
 
 type Integration = typeof integrations.$inferSelect;
 
@@ -21,6 +23,12 @@ const tribitInput = z.object({
   secretKey: z.string().trim().max(500).optional().default(''),
   syncFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
   includeTest: z.boolean().default(false),
+});
+
+const metraInput = z.object({
+  baseUrl: z.string().trim().url().max(300).optional().default(METRA_DEFAULT_URL),
+  token: z.string().trim().max(500).optional().default(''),
+  syncFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
 });
 
 export default async function integrationRoutes(app: FastifyInstance, { db, config }: { db: Db; config: Config }) {
@@ -54,7 +62,9 @@ export default async function integrationRoutes(app: FastifyInstance, { db, conf
         lastError: r.lastError,
         lastErrorAt: r.lastErrorAt,
         hasCredentials: !!r.encryptedCredentials,
-        settings: s.webhookId ? { syncFrom: s.syncFrom, includeTest: !!s.includeTest, webhookUrl: `${publicUrl}/api/webhooks/tribit/${s.webhookId}` } : null,
+        settings: r.provider === 'metra_ai'
+          ? (r.encryptedCredentials ? { syncFrom: metraSettingsOf(r).syncFrom, baseUrl: metraSettingsOf(r).baseUrl } : null)
+          : s.webhookId ? { syncFrom: s.syncFrom, includeTest: !!s.includeTest, webhookUrl: `${publicUrl}/api/webhooks/tribit/${s.webhookId}` } : null,
         lastRun: lastRun ? { status: lastRun.status, startedAt: lastRun.startedAt, finishedAt: lastRun.finishedAt, stats: lastRun.stats, error: lastRun.error } : null,
       };
     }));
@@ -108,6 +118,55 @@ export default async function integrationRoutes(app: FastifyInstance, { db, conf
   app.get('/tribit/runs', async (req) => {
     const row = await getRow(req.auth!.organizationId, 'tribit');
     return db.select().from(integrationSyncRuns).where(eq(integrationSyncRuns.integrationId, row.id)).orderBy(desc(integrationSyncRuns.startedAt)).limit(20);
+  });
+
+  /** Connect METRA AI or change its settings. An empty token keeps the stored one. */
+  app.put('/metra_ai', admin, async (req) => {
+    const org = req.auth!.organizationId;
+    const input = metraInput.parse(req.body);
+    const row = await getRow(org, 'metra_ai');
+    const stored = row.encryptedCredentials ? (open(config.INTEGRATIONS_SECRET, row.encryptedCredentials) as unknown as MetraCredentials) : null;
+    const token = input.token || stored?.token || '';
+    if (!token) throw badRequest('Enter the METRA AI export token', { token: ['Required'] });
+    if (input.token || metraSettingsOf(row)?.baseUrl !== input.baseUrl) {
+      const today = new Date().toISOString().slice(0, 10);
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      try { await fetchExport(input.baseUrl, token, today, tomorrow); } catch (e) {
+        throw badRequest(e instanceof MetraError ? e.message : 'Could not reach METRA AI', { token: ['Not accepted by METRA AI'] });
+      }
+    }
+    const prev = metraSettingsOf(row) as Partial<MetraSettings>;
+    const settings: MetraSettings = { baseUrl: input.baseUrl, syncFrom: input.syncFrom };
+    const resync = prev?.syncFrom !== input.syncFrom || prev?.baseUrl !== input.baseUrl;
+    return db.transaction(async (tx) => {
+      const updated = await updateAudited<Integration>(tx, integrations, row, {
+        encryptedCredentials: seal(config.INTEGRATIONS_SECRET, { token }),
+        config: settings,
+        status: 'connected',
+        connectedAt: row.connectedAt ?? new Date(),
+        lastSyncedAt: resync ? null : row.lastSyncedAt,
+        lastError: null,
+        lastErrorAt: null,
+      }, auditCtx(req), 'integration');
+      return { ok: true, status: updated.status };
+    });
+  });
+
+  app.post('/metra_ai/sync', write, async (req) => {
+    const row = await getRow(req.auth!.organizationId, 'metra_ai');
+    try {
+      return await runMetraSync(db, config, row.id);
+    } catch (e) {
+      throw badRequest((e as Error).message);
+    }
+  });
+
+  app.delete('/metra_ai', admin, async (req) => {
+    const row = await getRow(req.auth!.organizationId, 'metra_ai');
+    await db.transaction((tx) => updateAudited(tx, integrations, row, {
+      encryptedCredentials: null, status: 'not_connected', connectedAt: null, lastError: null, lastErrorAt: null,
+    }, auditCtx(req), 'integration'));
+    return { ok: true };
   });
 
   /** Disconnect: forget the keys. Imported records stay. */
