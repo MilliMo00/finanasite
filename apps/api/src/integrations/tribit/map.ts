@@ -22,6 +22,14 @@ export function tribitTime(s: string | null | undefined): string | null {
 /** "USDT_TRC20" → "USDT", "ETH_ARB" → "ETH", "BTC" → "BTC". The network is kept separately. */
 export const assetOf = (inv: TribitInvoice) => inv.currency.code.split('_')[0]!.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
 
+/** Operation kind by `type`: 'up' (or missing, as in older docs examples) = payment, 'dw' = withdrawal. */
+export function kindOf(inv: TribitInvoice): 'payment' | 'withdrawal' | 'unknown' {
+  const t = (inv.type ?? 'up').toString().toLowerCase();
+  return t === 'up' ? 'payment' : t === 'dw' ? 'withdrawal' : 'unknown';
+}
+/** Withdrawals count only once TriBit marks them done. */
+export const WITHDRAWAL_DONE = new Set(['paid', 'overpaid']);
+
 export const externalIdOf = (uuid: string) => (uuid.startsWith('INV-') ? uuid : `INV-${uuid}`);
 
 /** Body for the app's own crypto-transaction pipeline (cryptoInputSchema). Null when nothing was paid. */

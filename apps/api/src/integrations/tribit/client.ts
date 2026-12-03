@@ -19,6 +19,8 @@ export interface TribitInvoice {
   address?: string | null;
   currency: { code: string; fullcode?: string; name?: string; network?: { code?: string; fullname?: string } | null };
   status: string;
+  /** 'up' = incoming payment (top-up), 'dw' = withdrawal from the TriBit balance (seen in live data). */
+  type?: string | null;
   tx_list?: string[] | null;
   test_mode?: boolean;
   order_id?: string | null;

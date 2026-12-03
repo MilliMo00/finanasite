@@ -1435,4 +1435,5 @@ export const ru: Record<string, string> = {
   "A synchronization is already running": "Синхронизация уже идёт",
   "Integration credentials cannot be stored: INTEGRATIONS_SECRET is not configured on the server": "Ключи нельзя сохранить: на сервере не задан INTEGRATIONS_SECRET",
   "TriBit is not reachable: {0}": "TriBit недоступен: {0}",
+  "Checked {0}: new {1}, updated {2}, unchanged {3}, removed {4}, skipped {5}.": "Проверено {0}: новых {1}, обновлено {2}, без изменений {3}, удалено {4}, пропущено {5}.",
 };

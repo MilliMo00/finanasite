@@ -14,7 +14,7 @@ export interface TribitView {
   settings: { syncFrom: string; includeTest: boolean; webhookUrl: string } | null;
   lastRun: { status: string; startedAt: string; finishedAt: string | null; stats: Record<string, number>; error: string | null } | null;
 }
-interface SyncResult { seen: number; created: number; updated: number; unchanged: number; skipped: number; errors: number; errorMessages: string[] }
+interface SyncResult { seen: number; created: number; updated: number; unchanged: number; removed: number; skipped: number; errors: number; errorMessages: string[] }
 
 const isoDaysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -92,7 +92,7 @@ export function TribitActions({ view, canAdmin, canWrite }: { view: TribitView; 
       )}
       {r && (
         <Alert tone={r.errors ? 'warning' : 'info'}>
-          {t('Checked {0}: new {1}, updated {2}, unchanged {3}, skipped {4}.', { 0: count(r.seen, 'invoice', 'invoices'), 1: r.created, 2: r.updated, 3: r.unchanged, 4: r.skipped })}
+          {t('Checked {0}: new {1}, updated {2}, unchanged {3}, removed {4}, skipped {5}.', { 0: count(r.seen, 'invoice', 'invoices'), 1: r.created, 2: r.updated, 3: r.unchanged, 4: r.removed ?? 0, 5: r.skipped })}
           {r.errors ? ` ${t('Errors: {0}', { 0: r.errors })} — ${r.errorMessages[0]}` : ''}
         </Alert>
       )}

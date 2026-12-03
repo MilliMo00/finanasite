@@ -149,6 +149,43 @@ describe('TriBit integration', () => {
     expect(n).toBe(4);
   });
 
+  it('withdrawals (type dw) become a transfer to own wallet plus a fee expense, never income', async () => {
+    // An earlier version imported withdrawals as income: simulate that with an untyped invoice first.
+    const wd = invoice('INV-WD000001', 'paid', { created: '2026-11-25 10:00:00', date_finished: '2026-11-25 10:30:00', order_id: 'None', amount_paid: 240, amount_paid_usd: 240, fee: 0, service_fee: 1, service_fee_usd: 1, received: 239, received_usd: 239 });
+    delete (wd as any).type;
+    invoices = [...invoices, wd as any];
+    await ctx.sql`update integrations set last_synced_at = null where provider = 'tribit'`;
+    await c.post('/api/integrations/tribit/sync');
+    const before = await ctx.sql`select count(*)::int as n from payments where deleted_at is null and source = 'tribit_api'`;
+
+    (wd as any).type = 'dw';
+    for (const i of invoices) if (i.uuid !== 'INV-WD000001') (i as any).type = 'up';
+    await ctx.sql`update integrations set last_synced_at = null where provider = 'tribit'`;
+    const r = (await c.post('/api/integrations/tribit/sync')).json();
+    expect(r).toMatchObject({ errors: 0, updated: 1 });
+
+    const after = await ctx.sql`select count(*)::int as n from payments where deleted_at is null and source = 'tribit_api'`;
+    expect(after[0]!.n).toBe(before[0]!.n - 1);
+    const [t] = await ctx.sql`select t.amount_sent::text, t.amount_received::text, t.amount_usd::text, t.occurred_on::text, f.name as from_name, f.type as from_type, w.name as to_name, w.type as to_type
+      from transfers t join financial_accounts f on f.id = t.from_account_id join financial_accounts w on w.id = t.to_account_id where t.external_id = 'INV-WD000001'`;
+    expect(t).toMatchObject({ amount_sent: '240.000000000000000000', amount_received: '239.000000000000000000', amount_usd: '240.0000', occurred_on: '2026-11-25', from_name: 'TriBit USDT', from_type: 'payment_provider', to_type: 'crypto_wallet' });
+    const [fee] = await ctx.sql`select e.amount::text, e.amount_usd::text, e.account_id, e.status, c.name as cat from expenses e left join categories c on c.id = e.category_id where e.external_id = 'INV-WD000001:fee'`;
+    expect(fee).toMatchObject({ amount: '1.000000000000000000', amount_usd: '1.0000', account_id: null, status: 'paid', cat: 'Administrative' });
+    const removedAudit = (await ctx.sql`select count(*)::int as n from audit_logs where action = 'delete' and entity_type = 'payment'`)[0]!.n;
+    expect(removedAudit).toBeGreaterThanOrEqual(1);
+
+    // Idempotent
+    await ctx.sql`update integrations set last_synced_at = null where provider = 'tribit'`;
+    expect((await c.post('/api/integrations/tribit/sync')).json()).toMatchObject({ created: 0, updated: 0, removed: 0, errors: 0 });
+    const tc = (await ctx.sql`select count(*)::int as n from transfers where external_id = 'INV-WD000001' and deleted_at is null`)[0]!.n;
+    expect(tc).toBe(1);
+
+    // Revenue (P&L) does not include the withdrawal; the fee is a cost.
+    const pnl = (await c.get('/api/reports/pnl?from=2026-11&to=2026-11')).json();
+    const total = pnl.rows.find((x: any) => x.key === 'revenue:total').total;
+    expect(Number(total)).toBe(415); // 100 + 120 + 95 + 100 (partial, later paid); the 240 withdrawal is not revenue
+  });
+
   it('a deleted record is not re-imported, and disconnect keeps the data', async () => {
     const [t] = await ctx.sql`select id from crypto_transactions where external_id = 'INV-OVER0002'`;
     const del = await ctx.app.inject({ method: 'DELETE', url: `/api/crypto/${t!.id}`, headers: { cookie: c.cookie, 'x-requested-with': 'metra' } });

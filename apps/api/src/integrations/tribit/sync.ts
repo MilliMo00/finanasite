@@ -3,15 +3,18 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../../db/client';
 import type { Config } from '../../config';
 import {
-  assets, cryptoTransactions, exchangeRates, financialAccounts, importedRecords, integrations, integrationSyncRuns,
+  assets, categories, cryptoTransactions, exchangeRates, expenses, financialAccounts, importedRecords, integrations, integrationSyncRuns, payments, transfers,
 } from '../../db/schema';
-import { insertAudited, updateAudited } from '../../lib/audited';
+import { Decimal } from '@metra/finance-engine';
+import { insertAudited, softDeleteAudited, updateAudited } from '../../lib/audited';
+import { buildExpense } from '../../modules/finance/expenses';
 import { writeAudit, type AuditContext } from '../../lib/audit';
 import { open } from '../../lib/secretbox';
 import { buildCrypto, syncLinkedPayment } from '../../modules/finance/crypto';
 import { invoiceInfo, listInvoices, PAGE_SIZE, TribitError, type TribitInvoice } from './client';
 import { verifyHs256 } from './jwt';
-import { assetOf, CREATES_RECORD, externalIdOf, STATUS_MAP, toCryptoInput } from './map';
+import { assetOf, CREATES_RECORD, externalIdOf, kindOf, STATUS_MAP, toCryptoInput, WITHDRAWAL_DONE, tribitTime } from './map';
+import { dec } from './client';
 
 export interface TribitSettings {
   /** Random id in the webhook URL that identifies this integration. */
@@ -24,7 +27,7 @@ export interface TribitSettings {
 export interface TribitCredentials { apiKey: string; shopId: string; secretKey: string }
 type Integration = typeof integrations.$inferSelect;
 type CryptoTx = typeof cryptoTransactions.$inferSelect;
-export type UpsertOutcome = 'created' | 'updated' | 'unchanged' | 'skipped_test' | 'skipped_unpaid' | 'skipped_deleted';
+export type UpsertOutcome = 'created' | 'updated' | 'unchanged' | 'removed' | 'skipped_test' | 'skipped_unpaid' | 'skipped_deleted' | 'skipped_unknown';
 
 const ENTITY = 'crypto_transaction';
 /** Re-read this many days before the last sync, to catch invoices paid after they were created. */
@@ -40,17 +43,127 @@ async function ensureAsset(tx: Tx, org: string, code: string, name: string, ctx:
   return insertAudited<typeof assets.$inferSelect>(tx, assets, { organizationId: org, code, name, kind: 'crypto', decimals: 8 }, ctx, 'asset');
 }
 
-/** One provider account per asset ("TriBit USDT") so TriBit balances show up in Finance. */
-async function ensureAccount(tx: Tx, org: string, asset: string, ctx: AuditContext) {
-  const name = `TriBit ${asset}`;
+/**
+ * Accounts the integration keeps per asset, found by institution + type (so renaming is fine):
+ *  - provider: "TriBit USDT" — the balance held at TriBit (payments in, withdrawals out)
+ *  - wallet:   "Wallet for TriBit withdrawals USDT" — where withdrawals go
+ */
+async function ensureAccount(tx: Tx, org: string, asset: string, ctx: AuditContext, role: 'provider' | 'wallet' = 'provider') {
+  const type = role === 'provider' ? 'payment_provider' : 'crypto_wallet';
   const [acc] = await tx.select().from(financialAccounts)
-    .where(and(eq(financialAccounts.organizationId, org), eq(financialAccounts.name, name), eq(financialAccounts.currency, asset), isNull(financialAccounts.deletedAt)))
+    .where(and(eq(financialAccounts.organizationId, org), eq(financialAccounts.institution, 'TriBit'), eq(financialAccounts.type, type), eq(financialAccounts.currency, asset), isNull(financialAccounts.deletedAt)))
     .limit(1);
   if (acc) return acc;
-  return insertAudited<typeof financialAccounts.$inferSelect>(tx, financialAccounts, {
-    organizationId: org, name, type: 'payment_provider', currency: asset, institution: 'TriBit',
-    notes: 'Created automatically by the TriBit integration. Record withdrawals as transfers to keep the balance right.',
-  }, ctx, 'financial_account');
+  return insertAudited<typeof financialAccounts.$inferSelect>(tx, financialAccounts, role === 'provider'
+    ? { organizationId: org, name: `TriBit ${asset}`, type, currency: asset, institution: 'TriBit', notes: 'Created automatically by the TriBit integration: payments in, withdrawals out.' }
+    : { organizationId: org, name: `Wallet for TriBit withdrawals ${asset}`, type, currency: asset, institution: 'TriBit', notes: 'Created automatically: TriBit withdrawals arrive here as transfers. Rename it or set an opening balance as needed.' },
+  ctx, 'financial_account');
+}
+
+const registry = (tx: Tx, org: string, entityType: string, externalId: string) => tx.select().from(importedRecords)
+  .where(and(eq(importedRecords.organizationId, org), eq(importedRecords.source, 'tribit_api'), eq(importedRecords.entityType, entityType), eq(importedRecords.externalId, externalId)))
+  .limit(1).then((r) => r[0]);
+
+async function register(tx: Tx, org: string, entityType: string, externalId: string, entityId: string, payloadHash: string) {
+  await tx.insert(importedRecords)
+    .values({ organizationId: org, source: 'tribit_api', entityType, externalId, entityId, payloadHash })
+    .onConflictDoUpdate({ target: [importedRecords.organizationId, importedRecords.source, importedRecords.entityType, importedRecords.externalId], set: { payloadHash, entityId } });
+}
+
+const hashOf = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
+
+/**
+ * Remove a withdrawal that an earlier version imported as income (crypto transaction + linked payment).
+ * Soft delete, audited: the history shows the correction.
+ */
+async function removeMisimportedIncome(tx: Tx, org: string, externalId: string, ctx: AuditContext) {
+  const [c] = await tx.select().from(cryptoTransactions)
+    .where(and(eq(cryptoTransactions.organizationId, org), eq(cryptoTransactions.source, 'tribit_api'), eq(cryptoTransactions.externalId, externalId), isNull(cryptoTransactions.deletedAt)))
+    .limit(1);
+  if (!c) return false;
+  if (c.paymentId) {
+    const [p] = await tx.select().from(payments).where(and(eq(payments.id, c.paymentId), isNull(payments.deletedAt))).limit(1);
+    if (p) await softDeleteAudited(tx, payments, p, ctx, 'payment');
+  }
+  await softDeleteAudited(tx, cryptoTransactions, c, ctx, ENTITY);
+  return true;
+}
+
+/** Withdrawal ('dw'): a transfer TriBit → own wallet (not income, not expense) plus the fee as an expense. */
+async function upsertWithdrawal(tx: Tx, org: string, inv: TribitInvoice, externalId: string, ctx: AuditContext): Promise<UpsertOutcome> {
+  const corrected = await removeMisimportedIncome(tx, org, externalId, ctx);
+  const [existing] = await tx.select().from(transfers)
+    .where(and(eq(transfers.organizationId, org), eq(transfers.source, 'tribit_api'), eq(transfers.externalId, externalId)))
+    .limit(1);
+  if (existing?.deletedAt) return corrected ? 'removed' : 'skipped_deleted';
+
+  const sent = new Decimal(dec(inv.amount_paid));
+  const usd = new Decimal(dec(inv.amount_paid_usd));
+  const at = tribitTime(inv.date_finished) ?? tribitTime(inv.created);
+  if (!WITHDRAWAL_DONE.has(inv.status) || sent.lte(0) || usd.lte(0) || !at) {
+    // Not done (or cancelled): nothing to record; drop a transfer recorded earlier.
+    if (existing) {
+      await softDeleteAudited(tx, transfers, existing, ctx, 'transfer');
+      const [fee] = await tx.select().from(expenses).where(and(eq(expenses.organizationId, org), eq(expenses.source, 'tribit_api'), eq(expenses.externalId, `${externalId}:fee`), isNull(expenses.deletedAt))).limit(1);
+      if (fee) await softDeleteAudited(tx, expenses, fee, ctx, 'expense');
+      return 'removed';
+    }
+    return corrected ? 'removed' : 'skipped_unpaid';
+  }
+
+  const asset = assetOf(inv);
+  await ensureAsset(tx, org, asset, inv.currency.name || asset, ctx);
+  const from = await ensureAccount(tx, org, asset, ctx, 'provider');
+  const to = await ensureAccount(tx, org, asset, ctx, 'wallet');
+  let received = new Decimal(dec(inv.received));
+  if (received.lte(0) || received.gt(sent)) received = sent;
+  const rate = usd.div(sent).toDecimalPlaces(12);
+  const occurredOn = at.slice(0, 10);
+  const hashes = (inv.tx_list ?? []).filter((h) => typeof h === 'string' && h.trim());
+  const values = {
+    occurredOn, fromAccountId: existing?.fromAccountId ?? from.id, toAccountId: existing?.toAccountId ?? to.id,
+    amountSent: sent.toFixed(), currencySent: asset, amountReceived: received.toFixed(), currencyReceived: asset,
+    fxRate: rate.toFixed(), amountUsd: usd.toFixed(4),
+    notes: [`TriBit withdrawal ${externalId}`, inv.currency.network?.code ? `network ${inv.currency.network.code}` : null, hashes.length ? `tx: ${hashes.join(', ')}` : null].filter(Boolean).join(' · '),
+  };
+  const payloadHash = hashOf(values);
+  const reg = await registry(tx, org, 'transfer', externalId);
+  let outcome: UpsertOutcome = corrected ? 'updated' : 'unchanged';
+  if (!existing) {
+    const row = await insertAudited<typeof transfers.$inferSelect>(tx, transfers, { ...values, organizationId: org, source: 'tribit_api', externalId, createdBy: null }, ctx, 'transfer');
+    await register(tx, org, 'transfer', externalId, row.id, payloadHash);
+    outcome = corrected ? 'updated' : 'created';
+  } else if (reg?.payloadHash !== payloadHash) {
+    await updateAudited(tx, transfers, existing, values, ctx, 'transfer');
+    await register(tx, org, 'transfer', externalId, existing.id, payloadHash);
+    outcome = 'updated';
+  }
+
+  // Fee = what was taken from the TriBit balance but did not arrive. Balances are already right via the
+  // transfer amounts, so the expense has no account: it only puts the cost into profit & loss.
+  const feeAmount = sent.minus(received);
+  const feeId = `${externalId}:fee`;
+  const [feeRow] = await tx.select().from(expenses).where(and(eq(expenses.organizationId, org), eq(expenses.source, 'tribit_api'), eq(expenses.externalId, feeId))).limit(1);
+  if (feeAmount.gt(0) && !feeRow?.deletedAt) {
+    const [cat] = await tx.select().from(categories).where(and(eq(categories.organizationId, org), eq(categories.kind, 'expense'), isNull(categories.parentId), eq(sql`lower(${categories.name})`, 'administrative'))).limit(1);
+    const [sub] = cat ? await tx.select().from(categories).where(and(eq(categories.parentId, cat.id), eq(sql`lower(${categories.name})`, 'banking fees'))).limit(1) : [];
+    const feeValues = await buildExpense(tx, org, {
+      occurredOn, description: `TriBit withdrawal fee (${externalId})`, amount: feeAmount.toFixed(), currency: asset, fxRate: rate.toFixed(),
+      categoryId: feeRow?.categoryId ?? cat?.id ?? null, subcategoryId: feeRow?.subcategoryId ?? sub?.id ?? null,
+      vendorName: 'TriBit', paymentMethod: 'crypto', status: 'paid',
+    }, ctx);
+    const feeHash = hashOf(feeValues);
+    const feeReg = await registry(tx, org, 'expense', feeId);
+    if (!feeRow) {
+      const r = await insertAudited<typeof expenses.$inferSelect>(tx, expenses, { ...feeValues, organizationId: org, source: 'tribit_api', externalId: feeId, createdBy: null }, ctx, 'expense');
+      await register(tx, org, 'expense', feeId, r.id, feeHash);
+    } else if (feeReg?.payloadHash !== feeHash) {
+      await updateAudited(tx, expenses, feeRow, feeValues, ctx, 'expense');
+      await register(tx, org, 'expense', feeId, feeRow.id, feeHash);
+      if (outcome === 'unchanged') outcome = 'updated';
+    }
+  }
+  return outcome;
 }
 
 /** Keep a USD rate for the asset on that day (used to value the TriBit account balance). */
@@ -70,6 +183,9 @@ export async function upsertInvoice(db: Db, org: string, inv: TribitInvoice, set
     // Webhook and scheduled sync can see the same invoice at the same moment.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${org}:tribit:${externalId}`}))`);
     if (inv.test_mode && !settings.includeTest) return 'skipped_test';
+    const kind = kindOf(inv);
+    if (kind === 'withdrawal') return upsertWithdrawal(tx, org, inv, externalId, ctx);
+    if (kind === 'unknown') return 'skipped_unknown';
 
     const [existing] = await tx.select().from(cryptoTransactions)
       .where(and(eq(cryptoTransactions.organizationId, org), eq(cryptoTransactions.source, 'tribit_api'), eq(cryptoTransactions.externalId, externalId)))
@@ -98,10 +214,8 @@ export async function upsertInvoice(db: Db, org: string, inv: TribitInvoice, set
       input.productId = existing.productId;
     }
 
-    const payloadHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
-    const [reg] = await tx.select().from(importedRecords)
-      .where(and(eq(importedRecords.organizationId, org), eq(importedRecords.source, 'tribit_api'), eq(importedRecords.entityType, ENTITY), eq(importedRecords.externalId, externalId)))
-      .limit(1);
+    const payloadHash = hashOf(input);
+    const reg = await registry(tx, org, ENTITY, externalId);
     if (existing && reg?.payloadHash === payloadHash) return 'unchanged';
 
     const { values, recordAsIncome } = await buildCrypto(tx, org, input);
@@ -115,21 +229,20 @@ export async function upsertInvoice(db: Db, org: string, inv: TribitInvoice, set
     if (values.paymentStatus === 'confirmed') {
       await ensureRate(tx, org, values.assetCode, values.transactionAt.toISOString().slice(0, 10), values.exchangeRate, ctx);
     }
-    await tx.insert(importedRecords)
-      .values({ organizationId: org, source: 'tribit_api', entityType: ENTITY, externalId, entityId: row.id, payloadHash })
-      .onConflictDoUpdate({ target: [importedRecords.organizationId, importedRecords.source, importedRecords.entityType, importedRecords.externalId], set: { payloadHash, entityId: row.id } });
+    await register(tx, org, ENTITY, externalId, row.id, payloadHash);
     return existing ? 'updated' : 'created';
   });
 }
 
-export interface SyncStats { seen: number; created: number; updated: number; unchanged: number; skipped: number; errors: number }
-const emptyStats = (): SyncStats => ({ seen: 0, created: 0, updated: 0, unchanged: 0, skipped: 0, errors: 0 });
+export interface SyncStats { seen: number; created: number; updated: number; unchanged: number; removed: number; skipped: number; errors: number }
+const emptyStats = (): SyncStats => ({ seen: 0, created: 0, updated: 0, unchanged: 0, removed: 0, skipped: 0, errors: 0 });
 
 function tally(stats: SyncStats, outcome: UpsertOutcome) {
   stats.seen++;
   if (outcome === 'created') stats.created++;
   else if (outcome === 'updated') stats.updated++;
   else if (outcome === 'unchanged') stats.unchanged++;
+  else if (outcome === 'removed') stats.removed++;
   else stats.skipped++;
 }
 
