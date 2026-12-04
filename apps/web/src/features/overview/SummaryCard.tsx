@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { useForecast, type Forecast } from '@/features/planning/api';
 import { Card, CardHeader, Skeleton } from '@/components/ui';
 import { axisDate } from '@/components/charts/TrendCharts';
 import { api } from '@/lib/api';
@@ -18,9 +20,65 @@ const N = Number;
 const fmtMonth = axisDate('month');
 const signed = (v: string | number) => `${N(v) > 0 ? '+' : ''}${formatMoney(v)}`;
 
+const HORIZON = 12;
+
+/**
+ * "If things stay as they are": the base forecast (same as Planning → Forecast) for the next 12
+ * months, added to the result so far — when the running total turns positive and where it ends.
+ */
+function Projection({ net, f }: { net: string; f: Forecast }) {
+  const sc = (k: 'base' | 'conservative' | 'aggressive') => f.scenarios[k];
+  const base = sc('base');
+  if (!base?.months.length) return null;
+  const start = N(net);
+  let run = start;
+  let turns: string | null = null;
+  for (const m of base.months) { run += m.profit; if (!turns && start < 0 && run >= 0) turns = m.month; }
+  const after = (k: 'base' | 'conservative' | 'aggressive') => start + sc(k).summary.profit;
+  const avg = (k: keyof (typeof base.months)[number]) => base.months.reduce((s, m) => s + Number(m[k]), 0) / base.months.length;
+  const n = base.months.length;
+  return (
+    <div className="border-t border-border px-5 py-5">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-[14.5px] font-semibold">{t('Next {0} months at the current pace', { 0: n })}</h4>
+        <Link to="/forecast" className="text-[13px] font-medium text-brand-700 hover:underline">{t('Change assumptions in Forecast')}</Link>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+        <div>
+          <div className="text-[12.5px] text-ink-subtle">{t('Per month')}</div>
+          <div className={cn('text-[20px] font-semibold tabular', avg('profit') < 0 ? 'text-negative' : 'text-positive')}>{signed(avg('profit'))}</div>
+          <div className="text-[12px] text-ink-faint">{t('revenue {0} − costs {1}', { 0: formatMoney(avg('revenue')), 1: formatMoney(avg('costs')) })}</div>
+        </div>
+        <div>
+          <div className="text-[12.5px] text-ink-subtle">{t('Over {0} months', { 0: n })}</div>
+          <div className={cn('text-[20px] font-semibold tabular', base.summary.profit < 0 ? 'text-negative' : 'text-positive')}>{signed(base.summary.profit)}</div>
+          <div className="text-[12px] text-ink-faint">{t('cautious {0} · optimistic {1}', { 0: signed(sc('conservative').summary.profit), 1: signed(sc('aggressive').summary.profit) })}</div>
+        </div>
+        <div>
+          <div className="text-[12.5px] text-ink-subtle">{t('Total since the start, in {0} months', { 0: n })}</div>
+          <div className={cn('text-[20px] font-semibold tabular', after('base') < 0 ? 'text-negative' : 'text-positive')}>{signed(after('base'))}</div>
+          <div className="text-[12px] text-ink-faint">{t('now {0}', { 0: signed(start) })}</div>
+        </div>
+        <div>
+          <div className="text-[12.5px] text-ink-subtle">{t('The total turns positive')}</div>
+          <div className="text-[20px] font-semibold">{start >= 0 ? t('already') : turns ? fmtMonth(turns) : t('not within {0} months', { 0: n })}</div>
+          <div className="text-[12px] text-ink-faint">{t('losses of the first months covered')}</div>
+        </div>
+      </div>
+      <p className="mt-3 text-[12.5px] text-ink-subtle">
+        {t('“Current pace” = the last months: {0} paying users, {1} new per month, {2}% leave, about {3} per user; AI {4}% of revenue, salaries {5} a month, servers and bills as recorded. If revenue keeps growing as in the last months, the result is closer to the optimistic one.', {
+          0: Math.round(Number(base.assumptions.startingCustomers)), 1: Number(base.assumptions.newCustomersPerMonth), 2: Number(base.assumptions.churnRatePct).toFixed(0),
+          3: formatMoney(Number(base.assumptions.arpu)), 4: Number(base.assumptions.aiCostPct).toFixed(0), 5: formatMoney(Number(base.assumptions.salariesMonthly)),
+        })}
+      </p>
+    </div>
+  );
+}
+
 /** Since the first record: revenue → what the product earns → before salaries → net, plus month by month. */
 export function SummaryCard() {
   const q = useQuery({ queryKey: ['overview', 'summary'], queryFn: () => api.get<Summary>('/overview/summary') });
+  const fc = useForecast(HORIZON);
   const s = q.data;
   if (q.isPending) return <Card className="mt-6 p-5"><Skeleton className="h-40" /></Card>;
   if (!s?.totals || !s.from) return null;
@@ -83,6 +141,7 @@ export function SummaryCard() {
           </table>
         </div>
       </div>
+      {fc.data && <Projection net={tt.net} f={fc.data} />}
     </Card>
   );
 }

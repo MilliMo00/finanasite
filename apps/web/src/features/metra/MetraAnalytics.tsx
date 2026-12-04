@@ -259,7 +259,7 @@ export function DepartmentsOverview() {
     <section className="mt-6 grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
       <div className="xl:col-span-2">
         <ChartFrame title={t('Revenue by department')} legend={deptLegend()} table={deptTable(a, 'revenue')}
-          tip={t('Content and CRM, last 6 months: what customers spent from their METRA balance. Details: Departments & AI.')}
+          tip={t('Content and CRM, last 6 months: what customers spent from their METRA balance. Details: Users & departments.')}
           empty={q.isError ? t('Could not load METRA AI data.') : a && !a.months.some((m) => N(m.content.revenue) || N(m.crm.revenue)) && t('No METRA data yet.')}>
           {a ? <DeptBars rows={a.months} field="revenue" /> : <PageLoader />}
         </ChartFrame>
@@ -278,7 +278,7 @@ export function DepartmentsOverview() {
             ))}
           </div>
         )}
-        <Link to="/metra" className="mt-2 inline-block text-[13px] font-medium text-brand-700 hover:underline">{t('Departments in detail: models, connections, markup →')}</Link>
+        <Link to="/metra" className="mt-2 inline-block text-[13px] font-medium text-brand-700 hover:underline">{t('Users, models, connections and markup →')}</Link>
       </div>
       <OpenRouterCard />
     </section>

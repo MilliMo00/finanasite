@@ -9,6 +9,7 @@ import { auditCtx, WRITE_ROLES } from '../../plugins/auth';
 import { openRouterAccount, openRouterSummary, reconcileOpenRouter } from '../../integrations/metra-ai/aiCost';
 import { createTransfer } from '../finance/accounts';
 import { buildMetraAnalytics } from './analytics';
+import { buildMetraUsers } from './users';
 import { monthList } from '../reports/statements';
 
 const DAY = 86_400_000;
@@ -33,6 +34,9 @@ export default async function metraRoutes(app: FastifyInstance, { db }: { db: Db
     if (monthList(from, to).length > 36) throw badRequest('Choose at most 36 months');
     return buildMetraAnalytics(db, req.auth!.organizationId, from, to);
   });
+  /** METRA users: total / active / returning, who uses CRM and Content, connections, models, the user list. */
+  app.get('/users', async (req) => buildMetraUsers(db, req.auth!.organizationId));
+
   const write = { preHandler: app.requireRole(...WRITE_ROLES) };
 
   /** OpenRouter prepaid balance: what is left, how fast it goes, what the CRM markup earned. */

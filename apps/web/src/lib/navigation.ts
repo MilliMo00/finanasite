@@ -1,6 +1,6 @@
 import {
   BarChart3, Boxes, Briefcase, CalendarClock, CalendarRange, Clapperboard, FileText, Gauge, Handshake, LineChart,
-  Megaphone, PiggyBank, Plug, Receipt, Repeat, Server, Settings, Sparkles, TrendingUp, Users, Wallet, type LucideIcon,
+  Contact, Megaphone, PiggyBank, Plug, Receipt, Repeat, Server, Settings, TrendingUp, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { t } from '@/lib/i18n';
 
@@ -16,45 +16,35 @@ export interface ModuleDef {
 
 export interface NavGroup {
   label: string | null;
+  /** Collapsed by default; opens when one of its pages is open. */
+  collapsible?: boolean;
   items: ModuleDef[];
 }
 
+/**
+ * The sidebar: what is used every day stays visible; modules that are empty or occasional sit
+ * under "More" (collapsed). Every module keeps its address, only its place in the menu changes.
+ */
 export const NAV: NavGroup[] = [
   {
     label: null,
-    items: [{ path: '/', label: t('Overview'), icon: Gauge, phase: 2, description: t('The whole business at a glance: money in, money out, profit and what is coming up.') }],
+    items: [
+      { path: '/', label: t('Overview'), icon: Gauge, phase: 2, description: t('The whole business at a glance: money in, money out, profit and what is coming up.') },
+      { path: '/metra', label: t('Users & departments'), icon: Users, phase: 7, description: t('Who uses METRA: users, CRM and Content, connections and AI models; revenue, AI cost and markup per department.') },
+    ],
   },
   {
     label: t('Money'),
     items: [
-      { path: '/finance', label: t('Finance'), icon: Wallet, phase: 2, description: t('Accounts, cash balance, transfers between accounts and crypto payments.') },
       { path: '/income', label: t('Income'), icon: TrendingUp, phase: 2, description: t('Every payment received from customers, including refunds.') },
       { path: '/expenses', label: t('Expenses'), icon: Receipt, phase: 2, description: t('Every payment the business has made, by category and department.') },
+      { path: '/finance', label: t('Accounts & balances'), icon: Wallet, phase: 2, description: t('Accounts, cash balance, transfers between accounts and crypto payments.') },
       { path: '/recurring', label: t('Recurring Expenses'), icon: Repeat, phase: 3, description: t('Subscriptions and regular bills, with upcoming payment dates.') },
-      { path: '/planned', label: t('Planned Expenses'), icon: CalendarClock, phase: 3, description: t('Future costs you expect to pay. They never affect actual profit until paid.') },
-      { path: '/budgets', label: t('Budgets'), icon: PiggyBank, phase: 3, description: t('Monthly spending limits per department compared with actual spending.') },
     ],
   },
   {
-    label: t('Customers & Product'),
+    label: t('Team & owners'),
     items: [
-      { path: '/customers', label: t('Customers'), icon: Users, phase: 4, description: t('Paying customers, their subscriptions, payment history and lifetime revenue.') },
-      { path: '/products', label: t('Products'), icon: Boxes, phase: 4, description: t('Revenue, customers and profitability per product.') },
-      { path: '/saas', label: t('SaaS Analytics'), icon: BarChart3, phase: 4, description: t('MRR, churn, LTV, CAC and other subscription metrics — explained simply.') },
-      { path: '/metra', label: t('Departments & AI'), icon: Sparkles, phase: 7, description: t('Content and CRM: revenue, AI cost and markup, models and connections, from the METRA AI platform.') },
-    ],
-  },
-  {
-    label: t('Growth'),
-    items: [
-      { path: '/marketing', label: t('Marketing'), icon: Megaphone, phase: 5, description: t('Campaigns, ad spend, acquired customers and return on investment.') },
-      { path: '/content', label: t('Content Production'), icon: Clapperboard, phase: 5, description: t('Content projects, creators and production costs.') },
-    ],
-  },
-  {
-    label: t('Operations'),
-    items: [
-      { path: '/infrastructure', label: t('Infrastructure'), icon: Server, phase: 5, description: t('Servers, hosting, domains, APIs and other technical costs.') },
       { path: '/team', label: t('Team & Salaries'), icon: Briefcase, phase: 5, description: t('Team members, salaries, bonuses and contractor payments.') },
       { path: '/partners', label: t('Partners & Profit'), icon: Handshake, phase: 5, description: t('Partner shares, contributions and transparent profit distributions.') },
     ],
@@ -67,8 +57,17 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: t('System'),
+    label: t('More'),
+    collapsible: true,
     items: [
+      { path: '/infrastructure', label: t('Infrastructure'), icon: Server, phase: 5, description: t('Servers, hosting, domains, APIs and other technical costs.') },
+      { path: '/saas', label: t('SaaS Analytics'), icon: BarChart3, phase: 4, description: t('MRR, churn, LTV, CAC and other subscription metrics — explained simply.') },
+      { path: '/customers', label: t('Customers'), icon: Contact, phase: 4, description: t('Paying customers, their subscriptions, payment history and lifetime revenue.') },
+      { path: '/products', label: t('Products'), icon: Boxes, phase: 4, description: t('Revenue, customers and profitability per product.') },
+      { path: '/planned', label: t('Planned Expenses'), icon: CalendarClock, phase: 3, description: t('Future costs you expect to pay. They never affect actual profit until paid.') },
+      { path: '/budgets', label: t('Budgets'), icon: PiggyBank, phase: 3, description: t('Monthly spending limits per department compared with actual spending.') },
+      { path: '/marketing', label: t('Marketing'), icon: Megaphone, phase: 5, description: t('Campaigns, ad spend, acquired customers and return on investment.') },
+      { path: '/content', label: t('Content Production'), icon: Clapperboard, phase: 5, description: t('Content projects, creators and production costs.') },
       { path: '/integrations', label: t('Integrations'), icon: Plug, phase: 1, description: t('Connections to external systems. The app works fully without them.') },
       { path: '/settings', label: t('Settings'), icon: Settings, phase: 1, description: t('Your profile, organization and audit history.') },
     ],

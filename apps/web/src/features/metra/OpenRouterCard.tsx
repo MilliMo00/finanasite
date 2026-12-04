@@ -98,6 +98,24 @@ function MarkupLine({ label, s }: { label: string; s: MarkupStats }) {
   );
 }
 
+/** Plain-language: where the money goes and why the card shows what it shows. */
+function HowItWorks() {
+  const steps = [
+    t('You put money on OpenRouter (for example 50 $) and press “Top up” here. That money is not spent yet: it moves from your account to OpenRouter.'),
+    t('Every AI reply in a customer’s CRM costs us money at OpenRouter. METRA records that cost, and the hub deducts it from the balance every day. That is the real AI expense, and it lowers profit.'),
+    t('For the same reply the customer pays from their METRA balance: the OpenRouter cost × the markup (target ×3). The difference is what we earn on AI.'),
+    t('So the balance here = what you entered + top-ups − what the AI used. If it differs from the OpenRouter site, press “Enter balance” and type the number from the site.'),
+  ];
+  return (
+    <details className="group rounded-lg bg-surface-muted/60 px-3 py-2 text-[13px]">
+      <summary className="cursor-pointer select-none font-medium text-ink-muted marker:text-ink-faint">{t('How it works')}</summary>
+      <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-ink-subtle">
+        {steps.map((x) => <li key={x}>{x}</li>)}
+      </ol>
+    </details>
+  );
+}
+
 /** OpenRouter prepaid balance: what is left, how long it lasts, what the CRM markup earned. */
 export function OpenRouterCard({ className = '' }: { className?: string }) {
   const canWrite = useMe().data?.organization.role !== 'viewer';
@@ -136,6 +154,7 @@ export function OpenRouterCard({ className = '' }: { className?: string }) {
             {s.account.reconciled && low && bal! > 0 && <Alert tone="warning">{t('Top up soon: the balance lasts about {0} more days.', { 0: s.daysLeft })}</Alert>}
             {s.account.reconciled && bal! <= 0 && <Alert tone="warning">{t('The calculated balance is at or below zero. Top up, or enter the real balance if it differs.')}</Alert>}
           </>)}
+          <HowItWorks />
           <div className="grid gap-3 border-t border-border pt-4">
             <MarkupLine label={t('This month')} s={s.thisMonth} />
             <MarkupLine label={t('Last month')} s={s.lastMonth} />

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Card, KpiCard, PageHeader, PageLoader, PeriodFilter, periodRange, Table, TabPanel, Tabs, TBody, Td, Th, THead, Tr, type PeriodValue } from '@/components/ui';
 import { MetraAnalytics } from './MetraAnalytics';
+import { MetraUsersView } from './MetraUsers';
 import { api } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { t } from '@/lib/i18n';
@@ -20,11 +21,12 @@ const sum = (xs: string[]) => xs.reduce((a, x) => a + Number(x), 0);
 
 /** Raw METRA AI platform data (top-ups, balance spending, AI usage). Money itself is under Income via TriBit. */
 export function MetraPage() {
-  const [tab, setTab] = useState('analytics');
+  const [tab, setTab] = useState('users');
   return (
     <>
-      <PageHeader title={t('Departments & AI')} description={t('Content and CRM: revenue, AI cost, markup, models and connections. Money itself comes from TriBit; the profit split is under Partners & Profit.')} />
-      <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'analytics', label: t('Analytics') }, { value: 'data', label: t('Raw data') }]}>
+      <PageHeader title={t('Users & departments')} description={t('Who uses METRA: users, CRM and Content, connections and AI models; then revenue, AI cost and markup per department.')} />
+      <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'users', label: t('Users') }, { value: 'analytics', label: t('Departments: money') }, { value: 'data', label: t('Raw data') }]}>
+        <TabPanel value="users"><MetraUsersView /></TabPanel>
         <TabPanel value="analytics"><MetraAnalytics /></TabPanel>
         <TabPanel value="data"><MetraRawData /></TabPanel>
       </Tabs>
