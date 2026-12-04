@@ -100,7 +100,7 @@ function fmt(kind: Kind, v: string | number | null): string {
   switch (kind) {
     case 'money': return n === 0 ? '—' : formatMoney(n);
     case 'cost': return n === 0 ? '—' : `−${formatMoney(n)}`;
-    case 'signed': return `${n > 0 ? '+' : ''}${formatMoney(n)}`;
+    case 'signed': return n === 0 ? '—' : `${n > 0 ? '+' : ''}${formatMoney(n)}`;
     case 'pct': return `${n.toFixed(0)}%`;
     case 'ratio': return `×${n.toFixed(2)}`;
     case 'num': return n === 0 ? '—' : String(n);
