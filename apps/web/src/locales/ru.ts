@@ -1485,7 +1485,7 @@ export const ru: Record<string, string> = {
   "AI models": "Модели ИИ",
   "AI top-ups": "Пополнения ИИ",
   "AI top-ups (expenses)": "Пополнения ИИ (расходы)",
-  "Accumulated for owners in the period (not paid out)": "Накоплено для овнеров за период (не выведено)",
+  "Accumulated for owners in the period (not paid out)": "Накоплено для овнеров за период, за вычетом убыточных месяцев (не выведено)",
   "Add them under Partners": "Добавьте их в «Партнёры»",
   "Adjustments": "Корректировки",
   "Advanced posts": "Продвинутые посты",

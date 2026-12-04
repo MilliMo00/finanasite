@@ -80,6 +80,15 @@ describe('METRA analytics: departments, AI cost, profit split', () => {
     expect(a.ownersAccumulated.map((o: any) => o.amount)).toEqual(['2620.00', '2620.00']);
   });
 
+  it('a losing month reduces what owners have accumulated', async () => {
+    expect((await c.post('/api/expenses', { occurredOn: '2026-12-05', amount: '1500', description: 'Big December cost' })).statusCode).toBe(201);
+    const a = (await c.get('/api/metra/analytics?from=2026-10&to=2026-12')).json();
+    expect(a.split.find((s: any) => s.month === '2026-12').owners.map((o: any) => o.amount)).toEqual(['0.00', '0.00']);
+    // 2120 + 500 − 750 each.
+    expect(a.ownersAccumulated.map((o: any) => o.amount)).toEqual(['1870.00', '1870.00']);
+    await ctx.sql`update expenses set deleted_at = now() where description = 'Big December cost'`;
+  });
+
   it('a bonus already paid (Team → Bonuses) is added back before computing the share', async () => {
     const team = (await ctx.sql`select id from categories where organization_id = ${org} and name = 'Team' and parent_id is null`)[0]!.id;
     const bonusSub = (await ctx.sql`select id from categories where parent_id = ${team} and name = 'Bonuses'`)[0]!.id;

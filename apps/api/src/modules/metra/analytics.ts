@@ -131,7 +131,8 @@ export async function buildMetraAnalytics(db: Db, org: string, from: string, to:
     const remainder = base.minus(bonusTotal);
     const owners = partners.map((p) => {
       const amount = remainder.gt(0) ? remainder.times(p.share).div(100) : D(0);
-      ownersTotal.set(p.id, (ownersTotal.get(p.id) ?? D(0)).plus(amount));
+      // Losing months reduce what has built up: owners are owed only what is left after covering them.
+      ownersTotal.set(p.id, (ownersTotal.get(p.id) ?? D(0)).plus(remainder.times(p.share).div(100)));
       return { partnerId: p.id, name: p.name, share: D(p.share).toFixed(), amount: money(amount) };
     });
     return { month: r.month, netProfit: r.netProfit, bonusesPaid: money(paid), base: money(base), mrr: money(mrr), bonuses: bonusRows, bonusTotal: money(bonusTotal), remainder: money(remainder), owners };
@@ -160,7 +161,7 @@ export async function buildMetraAnalytics(db: Db, org: string, from: string, to:
       };
     }),
     split,
-    ownersAccumulated: partners.map((p) => ({ partnerId: p.id, name: p.name, share: D(p.share).toFixed(), amount: money(ownersTotal.get(p.id) ?? D(0)) })),
+    ownersAccumulated: partners.map((p) => ({ partnerId: p.id, name: p.name, share: D(p.share).toFixed(), amount: money(Decimal.max(0, ownersTotal.get(p.id) ?? D(0))) })),
     hasProfitShare: employees.length > 0,
     hasOwners: partners.length > 0,
   };
