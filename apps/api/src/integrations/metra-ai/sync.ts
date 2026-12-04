@@ -5,6 +5,7 @@ import { integrations, integrationSyncRuns, metraAiUsageDaily, metraSpendDaily, 
 import { writeAudit } from '../../lib/audit';
 import { open } from '../../lib/secretbox';
 import { fetchExport, MAX_WINDOW_DAYS, MetraError, type MetraExport } from './client';
+import { syncAiUsageExpenses } from './aiCost';
 
 export interface MetraSettings { baseUrl: string; syncFrom: string }
 export interface MetraCredentials { token: string }
@@ -18,7 +19,7 @@ const OVERLAP_DAYS = 3;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (s: string, n: number) => iso(new Date(Date.parse(`${s}T00:00:00Z`) + n * DAY));
 
-export interface MetraStats { windows: number; topups: number; spendRows: number; aiRows: number; crmMissingDays: number }
+export interface MetraStats { windows: number; topups: number; spendRows: number; aiRows: number; crmMissingDays: number; aiExpensesCreated?: number; aiExpensesUpdated?: number }
 
 /**
  * Store one export window. Top-ups are upserted by METRA id; daily rows of the window are
@@ -93,6 +94,10 @@ export async function runMetraSync(db: Db, config: Config, integrationId: string
         stats.windows++;
         from = to;
       }
+      // AI provider cost → monthly AI expenses (so profit includes it everywhere).
+      const ai = await syncAiUsageExpenses(db, org);
+      stats.aiExpensesCreated = ai.created;
+      stats.aiExpensesUpdated = ai.updated;
       const warn = stats.crmMissingDays ? `CRM data unavailable for ${stats.crmMissingDays} day(s); kept the previous CRM numbers` : null;
       await db.update(integrationSyncRuns).set({ status: 'succeeded', finishedAt: new Date(), stats: { ...stats }, error: warn }).where(eq(integrationSyncRuns.id, run!.id));
       await db.update(integrations).set({

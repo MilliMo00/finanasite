@@ -1,10 +1,10 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, desc, eq, isNull, or, sql, count } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { accountInputSchema, listQuerySchema, transferInputSchema } from '@metra/shared';
 import { Decimal } from '@metra/finance-engine';
-import type { Db } from '../../db/client';
+import type { Db, Tx } from '../../db/client';
 import { expenses, financialAccounts, partnerContributions, payments, transfers } from '../../db/schema';
 import { auditCtx, WRITE_ROLES } from '../../plugins/auth';
 import { insertAudited, softDeleteAudited, updateAudited } from '../../lib/audited';
@@ -15,6 +15,33 @@ import { accountBalances } from './ledger';
 
 const idParam = z.object({ id: z.string().uuid() });
 type Account = typeof financialAccounts.$inferSelect;
+
+/** Transfers between own accounts: never income or expense. Values in each account's own currency. */
+export async function buildTransfer(tx: Tx, org: string, body: unknown) {
+  const input = transferInputSchema.parse(body);
+  const from = (await assertInOrg<Account>(tx, financialAccounts, input.fromAccountId, org, 'fromAccountId'))!;
+  const to = (await assertInOrg<Account>(tx, financialAccounts, input.toAccountId, org, 'toAccountId'))!;
+  const amountReceived = input.amountReceived ?? input.amountSent;
+  const fxRate = await resolveFxRate(tx, org, from.currency, input.occurredOn, null, 'amountSent');
+  return {
+    occurredOn: input.occurredOn,
+    fromAccountId: from.id,
+    toAccountId: to.id,
+    amountSent: input.amountSent,
+    currencySent: from.currency,
+    amountReceived: from.currency === to.currency && !input.amountReceived ? input.amountSent : amountReceived,
+    currencyReceived: to.currency,
+    fxRate,
+    amountUsd: new Decimal(input.amountSent).times(fxRate).toFixed(4),
+    notes: input.notes ?? null,
+  };
+}
+
+
+/** Create a transfer with its audit entry (inside the caller's transaction). */
+export async function createTransfer(tx: Tx, org: string, body: unknown, req: FastifyRequest) {
+  return insertAudited(tx, transfers, { ...(await buildTransfer(tx, org, body)), organizationId: org, createdBy: req.auth!.userId }, auditCtx(req), 'transfer');
+}
 
 export default async function accountRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.addHook('preHandler', app.requireAuth);
@@ -77,27 +104,6 @@ export default async function accountRoutes(app: FastifyInstance, { db }: { db: 
       .offset((q.page - 1) * q.pageSize)
       .then((rows) => rows.map((r) => ({ ...r.transfer, fromAccountName: r.fromAccountName, toAccountName: r.toAccountName })));
   });
-
-  /** Transfers between own accounts: never income or expense. Values in each account's own currency. */
-  async function buildTransfer(tx: Parameters<Parameters<Db['transaction']>[0]>[0], org: string, body: unknown) {
-    const input = transferInputSchema.parse(body);
-    const from = (await assertInOrg<Account>(tx, financialAccounts, input.fromAccountId, org, 'fromAccountId'))!;
-    const to = (await assertInOrg<Account>(tx, financialAccounts, input.toAccountId, org, 'toAccountId'))!;
-    const amountReceived = input.amountReceived ?? input.amountSent;
-    const fxRate = await resolveFxRate(tx, org, from.currency, input.occurredOn, null, 'amountSent');
-    return {
-      occurredOn: input.occurredOn,
-      fromAccountId: from.id,
-      toAccountId: to.id,
-      amountSent: input.amountSent,
-      currencySent: from.currency,
-      amountReceived: from.currency === to.currency && !input.amountReceived ? input.amountSent : amountReceived,
-      currencyReceived: to.currency,
-      fxRate,
-      amountUsd: new Decimal(input.amountSent).times(fxRate).toFixed(4),
-      notes: input.notes ?? null,
-    };
-  }
 
   app.post('/transfers', write, async (req, reply) => {
     const org = req.auth!.organizationId;

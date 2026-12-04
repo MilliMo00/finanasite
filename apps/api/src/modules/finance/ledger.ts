@@ -84,9 +84,9 @@ export interface AccountBalance {
   balanceUsd: string | null;
 }
 
-export async function accountBalances(db: DbOrTx, orgId: string): Promise<AccountBalance[]> {
-  const rows = await db.execute<Record<string, string | null | boolean>>(sql`
-    with flows as (
+/** Every money movement per account (in the account's currency), as rows of (account_id, occurred_on, amt). */
+export function accountFlowsSql(orgId: string): SQL {
+  return sql`
       select p.account_id, p.occurred_on,
              case when p.kind = 'refund' then -p.amount else p.amount - (p.fee_usd / p.fx_rate) end as amt
         from payments p
@@ -109,7 +109,13 @@ export async function accountBalances(db: DbOrTx, orgId: string): Promise<Accoun
       select da.account_id, da.paid_on, -da.amount_usd
         from distribution_allocations da join distributions d on d.id = da.distribution_id
        where da.organization_id = ${orgId} and da.account_id is not null and da.paid_on is not null
-         and d.status = 'paid' and d.deleted_at is null
+         and d.status = 'paid' and d.deleted_at is null`;
+}
+
+export async function accountBalances(db: DbOrTx, orgId: string): Promise<AccountBalance[]> {
+  const rows = await db.execute<Record<string, string | null | boolean>>(sql`
+    with flows as (
+      ${accountFlowsSql(orgId)}
     )
     select a.id, a.name, a.type, a.currency, a.is_active, a.opening_balance::text as opening_balance,
            a.opening_balance_date::text as opening_balance_date, a.network, a.wallet_address, a.institution, a.notes,

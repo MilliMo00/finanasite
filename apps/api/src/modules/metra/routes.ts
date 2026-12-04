@@ -1,10 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { isoDate } from '@metra/shared';
+import { isoDate, positiveDecimalString } from '@metra/shared';
 import type { Db } from '../../db/client';
 import { metraAiUsageDaily, metraSpendDaily, metraTopups } from '../../db/schema';
 import { badRequest } from '../../lib/errors';
+import { auditCtx, WRITE_ROLES } from '../../plugins/auth';
+import { openRouterAccount, openRouterSummary, reconcileOpenRouter } from '../../integrations/metra-ai/aiCost';
+import { createTransfer } from '../finance/accounts';
 import { buildMetraAnalytics } from './analytics';
 import { monthList } from '../reports/statements';
 
@@ -30,6 +33,34 @@ export default async function metraRoutes(app: FastifyInstance, { db }: { db: Db
     if (monthList(from, to).length > 36) throw badRequest('Choose at most 36 months');
     return buildMetraAnalytics(db, req.auth!.organizationId, from, to);
   });
+  const write = { preHandler: app.requireRole(...WRITE_ROLES) };
+
+  /** OpenRouter prepaid balance: what is left, how fast it goes, what the CRM markup earned. */
+  app.get('/openrouter', async (req) => openRouterSummary(db, req.auth!.organizationId));
+
+  /** Enter the balance OpenRouter shows now; usage and top-ups keep counting from it. */
+  app.post('/openrouter/reconcile', write, async (req) => {
+    const { balance } = z.object({ balance: z.string().trim().regex(/^-?\d+(\.\d+)?$/, 'Enter a number') }).parse(req.body);
+    const org = req.auth!.organizationId;
+    await db.transaction((tx) => reconcileOpenRouter(tx, org, balance, auditCtx(req)));
+    return openRouterSummary(db, org);
+  });
+
+  /** Top-up = a transfer from one of your accounts into the OpenRouter account (not an expense: the cost is the usage). */
+  app.post('/openrouter/topup', write, async (req, reply) => {
+    const amount = positiveDecimalString.refine((v) => Number(v) > 0, 'Must be greater than 0');
+    const input = z.object({ occurredOn: isoDate, fromAccountId: z.string().uuid(), amount, amountReceived: amount.optional().nullable(), notes: z.string().trim().max(2000).optional().nullable() }).parse(req.body);
+    const org = req.auth!.organizationId;
+    const row = await db.transaction(async (tx) => {
+      const acc = await openRouterAccount(tx, org, auditCtx(req));
+      return createTransfer(tx, org, {
+        occurredOn: input.occurredOn, fromAccountId: input.fromAccountId, toAccountId: acc!.id,
+        amountSent: input.amount, amountReceived: input.amountReceived ?? null, notes: input.notes ?? 'OpenRouter top-up',
+      }, req);
+    });
+    return reply.code(201).send(row);
+  });
+
   app.get('/', async (req) => {
     const q = z.object({ from: isoDate.optional(), to: isoDate.optional() }).parse(req.query);
     const to = q.to ?? iso(new Date(Date.now() + DAY));

@@ -15,6 +15,7 @@ import { RowMenu } from '@/features/finance/RowMenu';
 import { useContent, useInfrastructure, useMarketing, type Campaign, type ContentProject } from './api';
 import { CostAreaBreakdown, CostAreaKpis, VendorsAndUpcoming } from './CostAreaSections';
 import { CampaignDialog, ProjectDialog } from './GrowthDialogs';
+import { OpenRouterCard } from '@/features/metra/OpenRouterCard';
 import { t } from '@/lib/i18n';
 
 function usePeriod() {
@@ -182,6 +183,7 @@ export function InfrastructurePage() {
       <Toolbar period={period} setPeriod={setPeriod} fetching={q.isFetching} />
       <CostAreaKpis r={r} definition={t('Infrastructure = expenses in the Infrastructure department, or in the Infrastructure or AI categories.')} />
       <CostAreaBreakdown r={r} title={t('Infrastructure')} />
+      <div className="mb-5"><OpenRouterCard /></div>
       <VendorsAndUpcoming r={r} />
       <Card>
         <CardHeader title={t('By product')} tip={t('Infrastructure spend in the period by the product it was linked to (on the expense). Unlinked costs are shared.')} />

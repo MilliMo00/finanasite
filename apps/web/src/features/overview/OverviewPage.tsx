@@ -17,6 +17,7 @@ import { useMe } from '@/features/auth/useAuth';
 import { AlertList } from '@/features/reports/AlertList';
 import type { FinAlert } from '@/features/reports/api';
 import { t, intlLocale } from '@/lib/i18n';
+import { DepartmentsOverview } from '@/features/metra/MetraAnalytics';
 
 type Metric = { status: 'ok'; value: number } | { status: 'insufficient_data'; reason: string };
 interface Overview {
@@ -120,6 +121,8 @@ export function OverviewPage() {
           </section>
 
           {o.alerts.length > 0 && <AlertsCard alerts={o.alerts} />}
+
+          <DepartmentsOverview />
 
           <section className="mt-6 grid gap-6 xl:grid-cols-3">
             <div className="xl:col-span-2">

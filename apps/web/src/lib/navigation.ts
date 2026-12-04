@@ -41,7 +41,7 @@ export const NAV: NavGroup[] = [
       { path: '/customers', label: t('Customers'), icon: Users, phase: 4, description: t('Paying customers, their subscriptions, payment history and lifetime revenue.') },
       { path: '/products', label: t('Products'), icon: Boxes, phase: 4, description: t('Revenue, customers and profitability per product.') },
       { path: '/saas', label: t('SaaS Analytics'), icon: BarChart3, phase: 4, description: t('MRR, churn, LTV, CAC and other subscription metrics — explained simply.') },
-      { path: '/metra', label: 'METRA AI', icon: Sparkles, phase: 7, description: t('Top-ups, balance spending by category and AI usage by model from the METRA AI platform.') },
+      { path: '/metra', label: t('Departments & AI'), icon: Sparkles, phase: 7, description: t('Content and CRM: revenue, AI cost and markup, models and connections, from the METRA AI platform.') },
     ],
   },
   {

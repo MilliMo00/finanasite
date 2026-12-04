@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Link } from 'react-router';
 import { Alert, Badge, Card, CardHeader, KpiCard, PageLoader, Table, TBody, Td, Th, THead, Tr } from '@/components/ui';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { BarList } from '@/components/charts/BarList';
 import { axisDate } from '@/components/charts/TrendCharts';
-import { AXIS_TEXT, GRID, SERIES } from '@/components/charts/theme';
+import { AXIS_TEXT, GRID } from '@/components/charts/theme';
+import { OpenRouterCard } from './OpenRouterCard';
 import { Segmented } from '@/components/Segmented';
 import { api } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
@@ -25,7 +26,7 @@ interface SplitRow {
   bonuses: Array<{ employeeId: string; name: string; roleTitle: string | null; percent: string; minMrr: string | null; eligible: boolean; amount: string }>;
   owners: Array<{ partnerId: string; name: string; share: string; amount: string }>;
 }
-interface Analytics {
+export interface Analytics {
   from: string; to: string; months: MonthRow[];
   totals: Record<'contentRevenue' | 'crmRevenue' | 'contentAiCost' | 'crmAiCost' | 'aiUsageCost' | 'aiPaid' | 'crmAiRevenue' | 'revenue' | 'netProfit' | 'excluded', string>;
   crmAiTargetMarkup: number;
@@ -37,8 +38,8 @@ interface Analytics {
 }
 
 /** Department colours (validated pair, CVD-safe). Colour follows the department on every chart. */
-const DEPT_COLOR: Record<Dept, string> = { content: '#257de0', crm: '#f47230' };
-const DEPT_LABEL: Record<Dept, string> = { content: t('Content'), crm: 'CRM' };
+export const DEPT_COLOR: Record<Dept, string> = { content: '#257de0', crm: '#f47230' };
+export const DEPT_LABEL: Record<Dept, string> = { content: t('Content'), crm: 'CRM' };
 /** METRA ledger kinds → readable names. */
 const KIND_LABEL: Record<string, string> = {
   post_simple: t('Simple posts'), post_advanced: t('Advanced posts'), post_image: t('Posts with image'),
@@ -55,11 +56,23 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const monthsBack = (n: number) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
 const thisMonth = () => monthsBack(0);
 
-const RANGES = { m3: () => monthsBack(2), m6: () => monthsBack(5), m12: () => monthsBack(11), all: () => '2026-04' } as const;
-type RangeKey = keyof typeof RANGES;
+export const RANGES = { m3: () => monthsBack(2), m6: () => monthsBack(5), m12: () => monthsBack(11), all: () => '2026-04' } as const;
+export type RangeKey = keyof typeof RANGES;
+
+export function useMetraAnalytics(range: RangeKey) {
+  const from = RANGES[range](), to = thisMonth();
+  return useQuery({ queryKey: ['metra-analytics', from, to], queryFn: () => api.get<Analytics>(`/metra/analytics?from=${from}&to=${to}`) });
+}
+
+export function RangePicker({ value, onChange }: { value: RangeKey; onChange: (v: RangeKey) => void }) {
+  return (
+    <Segmented label={t('Period')} value={value} onChange={onChange}
+      options={[{ value: 'm3', label: t('3 months') }, { value: 'm6', label: t('6 months') }, { value: 'm12', label: t('12 months') }, { value: 'all', label: t('Since April') }]} />
+  );
+}
 
 /** Stacked monthly bars, one segment per department. */
-function DeptBars({ rows, field }: { rows: MonthRow[]; field: 'revenue' | 'aiCost' }) {
+export function DeptBars({ rows, field }: { rows: MonthRow[]; field: 'revenue' | 'aiCost' }) {
   const data = rows.map((r) => ({ month: r.month, content: N(r.content[field]), crm: N(r.crm[field]) }));
   return (
     <ResponsiveContainer width="100%" height={240}>
@@ -79,29 +92,6 @@ function DeptBars({ rows, field }: { rows: MonthRow[]; field: 'revenue' | 'aiCos
         {/* stroke = surface colour: the 2px gap between stacked segments */}
         <Bar dataKey="content" stackId="d" fill={DEPT_COLOR.content} stroke="#fff" strokeWidth={2} maxBarSize={30} isAnimationActive={false} />
         <Bar dataKey="crm" stackId="d" fill={DEPT_COLOR.crm} stroke="#fff" strokeWidth={2} radius={[4, 4, 0, 0]} maxBarSize={30} isAnimationActive={false} />
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
-/** Net profit per month: one series; losses drawn in the costs colour, labelled in the tooltip. */
-function ProfitBars({ rows }: { rows: MonthRow[] }) {
-  const data = rows.map((r) => ({ month: r.month, value: N(r.netProfit) }));
-  return (
-    <ResponsiveContainer width="100%" height={240}>
-      <BarChart data={data} barCategoryGap="28%" margin={{ left: 4, right: 12, top: 8 }}>
-        <CartesianGrid vertical={false} stroke={GRID} />
-        <XAxis dataKey="month" tickFormatter={fmtMonth} {...axisProps} minTickGap={12} />
-        <YAxis tickFormatter={(v) => formatMoney(v, 'USD', { compact: true })} {...axisProps} width={76} />
-        <Tooltip cursor={{ fill: 'rgb(15 23 42 / 0.04)' }} content={({ active, payload, label }) => active && payload?.length ? (
-          <div className="rounded-lg border border-border bg-surface px-3 py-2 text-[12.5px] shadow-pop">
-            <div className="font-medium text-ink">{fmtMonth(String(label))}</div>
-            <div className="text-ink-muted">{Number(payload[0]!.value) < 0 ? t('Loss') : t('Net profit')}: <span className="font-medium text-ink tabular">{formatMoney(Number(payload[0]!.value))}</span></div>
-          </div>
-        ) : null} />
-        <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={30} isAnimationActive={false}>
-          {data.map((d) => <Cell key={d.month} fill={d.value < 0 ? SERIES.costs : SERIES.profit} />)}
-        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );
@@ -189,7 +179,7 @@ function MarkupCard({ a }: { a: Analytics }) {
   );
 }
 
-function SplitCard({ a }: { a: Analytics }) {
+export function SplitCard({ a }: { a: Analytics }) {
   const owners = a.ownersAccumulated;
   const bonusNames = [...new Set(a.split.flatMap((s) => s.bonuses.map((b) => b.name)))];
   return (
@@ -244,42 +234,87 @@ function SplitCard({ a }: { a: Analytics }) {
           </tbody>
         </table>
       </div>
-      <p className="px-5 py-3 text-xs text-ink-subtle">{t('Salaries and OpenRouter top-ups count only once entered as expenses (Expenses, or Team → Pay). Bonuses already paid as Team → Bonuses are added back before the percent is taken.')}</p>
+      <p className="px-5 py-3 text-xs text-ink-subtle">{t('Net profit includes AI usage (added automatically from METRA), servers and salaries once paid (Recurring expenses, Team → Pay). Bonuses already paid as Team → Bonuses are added back before the percent is taken.')}</p>
     </Card>
   );
 }
 
-export function MetraAnalytics() {
-  const [range, setRange] = useState<RangeKey>('m6');
-  const from = RANGES[range](), to = thisMonth();
-  const q = useQuery({ queryKey: ['metra-analytics', from, to], queryFn: () => api.get<Analytics>(`/metra/analytics?from=${from}&to=${to}`) });
-  const a = q.data;
-  const deptTable = (field: 'revenue' | 'aiCost') => ({
+export function deptTable(a: Analytics | undefined, field: 'revenue' | 'aiCost') {
+  return {
     columns: [
       { key: 'month', label: t('Month'), format: (v: unknown) => fmtMonth(String(v)) },
       { key: 'content', label: DEPT_LABEL.content, numeric: true, format: (v: unknown) => formatMoney(Number(v)) },
       { key: 'crm', label: DEPT_LABEL.crm, numeric: true, format: (v: unknown) => formatMoney(Number(v)) },
     ],
     rows: (a?.months ?? []).map((m) => ({ month: m.month, content: N(m.content[field]), crm: N(m.crm[field]) })),
-  });
-  const legend = (['content', 'crm'] as const).map((d) => ({ label: DEPT_LABEL[d], color: DEPT_COLOR[d] }));
+  };
+}
+export const deptLegend = () => (['content', 'crm'] as const).map((d) => ({ label: DEPT_LABEL[d], color: DEPT_COLOR[d] }));
+
+/** Departments block for the Overview: revenue by department + the OpenRouter balance. */
+export function DepartmentsOverview() {
+  const q = useMetraAnalytics('m6');
+  const a = q.data;
+  return (
+    <section className="mt-6 grid gap-6 xl:grid-cols-3 [&>*]:min-w-0">
+      <div className="xl:col-span-2">
+        <ChartFrame title={t('Revenue by department')} legend={deptLegend()} table={deptTable(a, 'revenue')}
+          tip={t('Content and CRM, last 6 months: what customers spent from their METRA balance. Details: Departments & AI.')}
+          empty={q.isError ? t('Could not load METRA AI data.') : a && !a.months.some((m) => N(m.content.revenue) || N(m.crm.revenue)) && t('No METRA data yet.')}>
+          {a ? <DeptBars rows={a.months} field="revenue" /> : <PageLoader />}
+        </ChartFrame>
+        {a && (
+          <div className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-4">
+            {[
+              [t('Content, 6 months'), a.totals.contentRevenue],
+              [t('CRM, 6 months'), a.totals.crmRevenue],
+              [t('AI cost, 6 months'), a.totals.aiUsageCost],
+              [t('Net profit, 6 months'), a.totals.netProfit],
+            ].map(([l, v]) => (
+              <div key={l} className="rounded-card border border-border bg-surface px-4 py-3">
+                <div className="text-ink-subtle">{l}</div>
+                <div className={`text-[16px] font-semibold tabular ${N(v) < 0 ? 'text-negative' : ''}`}>{formatMoney(v!)}</div>
+              </div>
+            ))}
+          </div>
+        )}
+        <Link to="/metra" className="mt-2 inline-block text-[13px] font-medium text-brand-700 hover:underline">{t('Departments in detail: models, connections, markup →')}</Link>
+      </div>
+      <OpenRouterCard />
+    </section>
+  );
+}
+
+/** Profit split for the Partners page, with its own period. */
+export function ProfitSplitSection() {
+  const [range, setRange] = useState<RangeKey>('all');
+  const q = useMetraAnalytics(range);
+  return (
+    <div className="mb-5 space-y-3">
+      <RangePicker value={range} onChange={setRange} />
+      {q.isPending ? <PageLoader /> : q.isError ? <Alert>{t('Could not load METRA AI data.')}</Alert> : <SplitCard a={q.data!} />}
+    </div>
+  );
+}
+
+export function MetraAnalytics() {
+  const [range, setRange] = useState<RangeKey>('m6');
+  const q = useMetraAnalytics(range);
+  const a = q.data;
+  const legend = deptLegend();
   const markup = a && N(a.totals.crmAiCost) > 0 ? N(a.totals.crmAiRevenue) / N(a.totals.crmAiCost) : null;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <Segmented label={t('Period')} value={range} onChange={setRange}
-          options={[{ value: 'm3', label: t('3 months') }, { value: 'm6', label: t('6 months') }, { value: 'm12', label: t('12 months') }, { value: 'all', label: t('Since April') }]} />
-      </div>
+      <div className="flex flex-wrap items-center gap-3"><RangePicker value={range} onChange={setRange} /></div>
       {q.isPending ? <PageLoader /> : q.isError ? <Alert>{t('Could not load METRA AI data.')}</Alert> : a && (<>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <KpiCard label={t('Content revenue')} explanation={t('What customers spent from their balance on posts, channels and boosts.')} value={formatMoney(a.totals.contentRevenue)} footnote={t('AI cost {0}', { 0: formatMoney(a.totals.contentAiCost) })} />
           <KpiCard label={t('CRM revenue')} explanation={t('What customers spent from their balance on CRM: AI replies, CRM accounts and bots.')} value={formatMoney(a.totals.crmRevenue)} footnote={t('AI cost {0}', { 0: formatMoney(a.totals.crmAiCost) })} />
           <KpiCard label={t('AI cost (actual use)')} explanation={t('What the AI calls cost according to METRA\'s own log (OpenRouter and other providers).')} value={formatMoney(a.totals.aiUsageCost)} />
-          <KpiCard label={t('AI top-ups (expenses)')} explanation={t('What you actually paid for AI: expenses in the "AI" category, e.g. OpenRouter top-ups. This is what reduces profit.')} value={formatMoney(a.totals.aiPaid)}
-            footnote={N(a.totals.aiPaid) === 0 ? t('Not entered yet') : undefined} />
+          <KpiCard label={t('AI in expenses')} explanation={t('Expenses in the "AI" category: AI usage added automatically from METRA every month, plus anything entered by hand. This is what reduces profit.')} value={formatMoney(a.totals.aiPaid)} />
           <KpiCard label={t('CRM AI markup')} explanation={t('What customers paid for AI in CRM divided by its cost. Target ×{0}.', { 0: a.crmAiTargetMarkup })} value={markup ? `×${markup.toFixed(2)}` : '—'} footnote={t('target ×{0}', { 0: a.crmAiTargetMarkup })} />
-          <KpiCard label={t('Net profit')} explanation={t('Revenue (top-ups) minus all expenses entered, for the period. Same as Reports → Profit & loss.')} value={formatMoney(a.totals.netProfit)} footnote={t('Revenue {0}', { 0: formatMoney(a.totals.revenue) })} />
+          <KpiCard label={t('Net profit')} explanation={t('Revenue (top-ups) minus all expenses, for the period. Same as Reports → Profit & loss.')} value={formatMoney(a.totals.netProfit)} footnote={t('Revenue {0}', { 0: formatMoney(a.totals.revenue) })} />
         </div>
 
         {N(a.totals.excluded) > 0 && (
@@ -287,25 +322,17 @@ export function MetraAnalytics() {
         )}
 
         <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-          <ChartFrame title={t('Revenue by department')} tip={t('Balance spending per month. Top-ups (the money) are under Income; customers spend them over time.')} legend={legend} table={deptTable('revenue')}>
+          <ChartFrame title={t('Revenue by department')} tip={t('Balance spending per month. Top-ups (the money) are under Income; customers spend them over time.')} legend={legend} table={deptTable(a, 'revenue')}>
             <DeptBars rows={a.months} field="revenue" />
           </ChartFrame>
-          <ChartFrame title={t('AI cost by department')} tip={t('Provider cost of AI calls per month, from METRA\'s log.')} legend={legend} table={deptTable('aiCost')}>
+          <ChartFrame title={t('AI cost by department')} tip={t('Provider cost of AI calls per month, from METRA\'s log.')} legend={legend} table={deptTable(a, 'aiCost')}>
             <DeptBars rows={a.months} field="aiCost" />
           </ChartFrame>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
-          <ChartFrame title={t('Net profit by month')} tip={t('Revenue minus all expenses entered (salaries, AI top-ups, servers…). Same as Reports → Profit & loss.')}
-            table={{ columns: [
-              { key: 'month', label: t('Month'), format: (v) => fmtMonth(String(v)) },
-              { key: 'revenue', label: t('Revenue'), numeric: true, format: (v) => formatMoney(Number(v)) },
-              { key: 'aiPaid', label: t('AI top-ups'), numeric: true, format: (v) => formatMoney(Number(v)) },
-              { key: 'netProfit', label: t('Net profit'), numeric: true, format: (v) => formatMoney(Number(v)) },
-            ], rows: a.months }}>
-            <ProfitBars rows={a.months} />
-          </ChartFrame>
           <MarkupCard a={a} />
+          <OpenRouterCard />
         </div>
 
         <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
@@ -313,9 +340,8 @@ export function MetraAnalytics() {
           <DepartmentCard dept="crm" a={a} />
         </div>
 
-        <SplitCard a={a} />
-
         <p className="text-xs text-ink-subtle">
+          {t('The profit split between the technician and owners is under Partners & Profit.')}{' '}
           {t('Connections are counted from charges: a channel, CRM account or bot billed in the month. Product tiers of posts (e.g. News, Quality, Fast) are not in METRA\'s export yet; posts are grouped by how they are billed.')}
         </p>
       </>)}

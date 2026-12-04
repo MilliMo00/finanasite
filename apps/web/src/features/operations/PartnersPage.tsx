@@ -12,6 +12,7 @@ import { useFinanceMutation, useReference } from '@/features/finance/api';
 import { AccountField, CurrencyField, FxField } from '@/features/finance/fields';
 import { RowMenu } from '@/features/finance/RowMenu';
 import { useDistributionPreview, usePartners, type Contribution, type Distribution, type DistributionCalc, type Partner } from './api';
+import { ProfitSplitSection } from '@/features/metra/MetraAnalytics';
 import { t, intlLocale } from '@/lib/i18n';
 
 const pct = (v: string | number) => `${Number(v).toLocaleString(intlLocale, { maximumFractionDigits: 4 })}%`;
@@ -231,6 +232,8 @@ export function PartnersPage() {
         <KpiCard label={t('Partner contributions')} explanation={t('Money partners put into the company (USD at the contribution rate). Not revenue.')} value={formatMoney(s.contributedUsd)} />
         <KpiCard label={t('Active shares')} explanation={t('Sum of active partners\' default share.')} value={pct(s.activeShareTotal)} />
       </div>
+
+      <ProfitSplitSection />
 
       <Card className="mb-5">
         <CardHeader title={t('Profit distributions')} tip={t('Draft → Approved → Paid. Drafts are recalculated when edited or approved; the approved figures are stored as a snapshot.')} />

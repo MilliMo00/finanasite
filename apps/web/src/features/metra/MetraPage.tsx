@@ -23,7 +23,7 @@ export function MetraPage() {
   const [tab, setTab] = useState('analytics');
   return (
     <>
-      <PageHeader title="METRA AI" description={t('Content and CRM: revenue, AI cost, markup, models and the profit split. Money itself comes from TriBit.')} />
+      <PageHeader title={t('Departments & AI')} description={t('Content and CRM: revenue, AI cost, markup, models and connections. Money itself comes from TriBit; the profit split is under Partners & Profit.')} />
       <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'analytics', label: t('Analytics') }, { value: 'data', label: t('Raw data') }]}>
         <TabPanel value="analytics"><MetraAnalytics /></TabPanel>
         <TabPanel value="data"><MetraRawData /></TabPanel>
