@@ -114,7 +114,11 @@ export async function employeeRoutes(app: FastifyInstance, { db }: { db: Db }) {
     const input = employeeInputSchema.parse(body);
     await assertInOrg(tx, departments, input.departmentId, org, 'departmentId');
     await assertAsset(tx, org, input.compensationCurrency, 'compensationCurrency');
-    return { ...input, compensationAmount: input.compensationAmount ?? null, payInterval: input.payInterval ?? null };
+    return {
+      ...input, compensationAmount: input.compensationAmount ?? null, payInterval: input.payInterval ?? null,
+      profitSharePercent: input.profitSharePercent ?? null,
+      profitShareMinMrr: input.profitSharePercent ? input.profitShareMinMrr ?? null : null,
+    };
   };
 
   app.post('/', write, async (req, reply) => {

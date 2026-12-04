@@ -43,6 +43,13 @@
       "when": 1796314078500,
       "tag": "0005_metra_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796370546878,
+      "tag": "0006_sudden_jack_flag",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Card, KpiCard, PageHeader, PageLoader, PeriodFilter, periodRange, Table, TBody, Td, Th, THead, Tr, type PeriodValue } from '@/components/ui';
+import { Alert, Card, KpiCard, PageHeader, PageLoader, PeriodFilter, periodRange, Table, TabPanel, Tabs, TBody, Td, Th, THead, Tr, type PeriodValue } from '@/components/ui';
+import { MetraAnalytics } from './MetraAnalytics';
 import { api } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { t } from '@/lib/i18n';
@@ -19,6 +20,19 @@ const sum = (xs: string[]) => xs.reduce((a, x) => a + Number(x), 0);
 
 /** Raw METRA AI platform data (top-ups, balance spending, AI usage). Money itself is under Income via TriBit. */
 export function MetraPage() {
+  const [tab, setTab] = useState('analytics');
+  return (
+    <>
+      <PageHeader title="METRA AI" description={t('Content and CRM: revenue, AI cost, markup, models and the profit split. Money itself comes from TriBit.')} />
+      <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'analytics', label: t('Analytics') }, { value: 'data', label: t('Raw data') }]}>
+        <TabPanel value="analytics"><MetraAnalytics /></TabPanel>
+        <TabPanel value="data"><MetraRawData /></TabPanel>
+      </Tabs>
+    </>
+  );
+}
+
+function MetraRawData() {
   const [period, setPeriod] = useState<PeriodValue>({ preset: '30d' });
   const r = periodRange(period);
   const qs = r.from && r.to ? `?from=${r.from}&to=${addDay(r.to)}` : '';
@@ -28,11 +42,7 @@ export function MetraPage() {
 
   return (
     <>
-      <PageHeader
-        title="METRA AI"
-        description={t('Data from the METRA AI platform: who topped up, what balances are spent on and what the AI costs. The money itself is under Income (TriBit).')}
-        actions={<PeriodFilter value={period} onChange={setPeriod} />}
-      />
+      <div className="mb-4 flex justify-end"><PeriodFilter value={period} onChange={setPeriod} /></div>
       {q.isPending ? <PageLoader /> : q.isError ? <Alert>{t('Could not load METRA AI data.')}</Alert> : d && (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

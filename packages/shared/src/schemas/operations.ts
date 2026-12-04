@@ -45,6 +45,10 @@ export const employeeInputSchema = z
     compensationAmount: optAmount,
     compensationCurrency: currencyCode.default('USD'),
     payInterval: z.enum(BILLING_INTERVALS).exclude(['custom']).optional().nullable(),
+    /** Bonus as a percent of the month's net profit (before bonuses). */
+    profitSharePercent: optAmount.refine((v) => v === null || v === undefined || Number(v) <= 100, 'At most 100'),
+    /** The bonus applies once monthly revenue reaches this (USD). */
+    profitShareMinMrr: optAmount,
     startOn: optDate,
     endOn: optDate,
     status: z.enum(EMPLOYEE_STATUSES).default('active'),

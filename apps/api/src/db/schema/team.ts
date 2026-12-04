@@ -1,4 +1,4 @@
-import { boolean, check, date, index, jsonb, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, jsonb, numeric, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { amountCol, percentCol, pk, provenance, rateCol, reportingCol, softDelete, timestamps } from './_helpers';
 import { billingInterval, distributionStatus, employeeStatus, employmentType } from './enums';
@@ -19,6 +19,10 @@ export const employees = pgTable(
     compensationAmount: amountCol('compensation_amount'),
     compensationCurrency: text('compensation_currency').notNull().default('USD'),
     payInterval: billingInterval('pay_interval'),
+    /** Bonus: this percent of the month's net profit (before bonuses)… */
+    profitSharePercent: percentCol('profit_share_percent'),
+    /** …once monthly revenue (MRR) reaches this amount in USD. Null = from the first dollar. */
+    profitShareMinMrr: numeric('profit_share_min_mrr', { precision: 20, scale: 4 }),
     startOn: date('start_on'),
     endOn: date('end_on'),
     status: employeeStatus('status').notNull().default('active'),

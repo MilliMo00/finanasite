@@ -18,14 +18,14 @@ import { t, enumLabel, tName, count } from '@/lib/i18n';
 
 function MemberDialog({ open, onOpenChange, item }: { open: boolean; onOpenChange: (o: boolean) => void; item?: Employee | null }) {
   const { data: ref_ } = useReference();
-  const EMPTY = { fullName: '', email: '', roleTitle: '', employmentType: 'employee', departmentId: '', compensationAmount: '', compensationCurrency: 'USD', payInterval: 'monthly', startOn: '', endOn: '', status: 'active', notes: '' };
+  const EMPTY = { fullName: '', email: '', roleTitle: '', employmentType: 'employee', departmentId: '', compensationAmount: '', compensationCurrency: 'USD', payInterval: 'monthly', profitSharePercent: '', profitShareMinMrr: '', startOn: '', endOn: '', status: 'active', notes: '' };
   const f = useFormState(EMPTY);
   useEffect(() => {
     if (open) {
       f.setValues(item ? {
         fullName: item.fullName, email: item.email ?? '', roleTitle: item.roleTitle ?? '', employmentType: item.employmentType, departmentId: item.departmentId ?? '',
         compensationAmount: item.compensationAmount ? String(Number(item.compensationAmount)) : '', compensationCurrency: item.compensationCurrency,
-        payInterval: item.payInterval ?? '', startOn: item.startOn ?? '', endOn: item.endOn ?? '', status: item.status, notes: item.notes ?? '',
+        payInterval: item.payInterval ?? '', profitSharePercent: item.profitSharePercent ? String(Number(item.profitSharePercent)) : '', profitShareMinMrr: item.profitShareMinMrr ? String(Number(item.profitShareMinMrr)) : '', startOn: item.startOn ?? '', endOn: item.endOn ?? '', status: item.status, notes: item.notes ?? '',
       } : { ...EMPTY, startOn: todayISO() });
       save.reset();
     }
@@ -53,6 +53,8 @@ function MemberDialog({ open, onOpenChange, item }: { open: boolean; onOpenChang
         <Field label={t('Paid')} error={errors.payInterval}>
           {(p) => <Select {...p} {...f.bind('payInterval')} disabled={!v.compensationAmount}><option value="">—</option>{BILLING_INTERVALS.filter((b) => b !== 'custom').map((b) => <option key={b} value={b}>{enumLabel(b)}</option>)}</Select>}
         </Field>
+        <Field label={t('Bonus: % of net profit')} error={errors.profitSharePercent} hint={t('Optional. Net profit of the month before bonuses.')}>{(p) => <Input {...p} inputMode="decimal" placeholder="20" {...f.bind('profitSharePercent')} />}</Field>
+        <Field label={t('Bonus starts at monthly revenue (USD)')} error={errors.profitShareMinMrr} hint={t('Empty = from the first dollar.')}>{(p) => <Input {...p} inputMode="decimal" placeholder="5000" disabled={!v.profitSharePercent} {...f.bind('profitShareMinMrr')} />}</Field>
         <Field label={t('Status')} error={errors.status}>{(p) => <Select {...p} {...f.bind('status')}><option value="active">{t('Active')}</option><option value="inactive">{t('Inactive')}</option></Select>}</Field>
         <Field label={t('Started')} error={errors.startOn}>{(p) => <Input {...p} type="date" {...f.bind('startOn')} />}</Field>
         <Field label={t('Ended')} error={errors.endOn}>{(p) => <Input {...p} type="date" {...f.bind('endOn')} />}</Field>
@@ -148,6 +150,7 @@ export function TeamPage() {
                     <Td className="whitespace-nowrap">
                       {e.compensationAmount ? <>
                         <div className="text-ink-muted">{formatMoney(e.compensationAmount, e.compensationCurrency)} / {enumLabel(e.payInterval ?? '').toLowerCase()}</div>
+                        {e.profitSharePercent && <div className="text-xs text-ink-subtle">{e.profitShareMinMrr ? t('+{0}% of net profit once revenue ≥ {1}', { 0: Number(e.profitSharePercent), 1: formatMoney(e.profitShareMinMrr) }) : t('+{0}% of net profit', { 0: Number(e.profitSharePercent) })}</div>}
                         {(e.payInterval !== 'monthly' || e.compensationCurrency !== 'USD') && (
                           <div className="text-xs text-ink-subtle">{e.monthlyCostUsd === null ? t('No exchange rate') : t('≈ {0} / month', { 0: formatMoney(e.monthlyCostUsd) })}</div>
                         )}

@@ -32,7 +32,7 @@ export interface Infrastructure extends CostArea { byProduct: Named[] }
 
 export interface Employee {
   id: string; fullName: string; email: string | null; roleTitle: string | null; employmentType: string; departmentId: string | null; departmentName: string | null;
-  compensationAmount: string | null; compensationCurrency: string; payInterval: string | null; startOn: string | null; endOn: string | null;
+  compensationAmount: string | null; compensationCurrency: string; payInterval: string | null; profitSharePercent: string | null; profitShareMinMrr: string | null; startOn: string | null; endOn: string | null;
   status: 'active' | 'inactive'; notes: string | null; monthlyCostUsd: number | null; missingRate: boolean;
   paidInPeriod: number; paidYtd: number; paidTotal: number; lastPaidOn: string | null;
 }
