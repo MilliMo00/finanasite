@@ -14,6 +14,7 @@ const page = <T extends Record<string, ComponentType>>(load: () => Promise<T>, n
 /** Implemented module pages (code-split); every other module renders its phase placeholder. */
 const IMPLEMENTED: Record<string, ComponentType> = {
   '/': page(() => import('@/features/overview/OverviewPage'), 'OverviewPage'),
+  '/fintable': page(() => import('@/features/overview/FinTablePage'), 'FinTablePage'),
   '/finance': page(() => import('@/features/finance/FinancePage'), 'FinancePage'),
   '/income': page(() => import('@/features/finance/IncomePage'), 'IncomePage'),
   '/expenses': page(() => import('@/features/finance/ExpensesPage'), 'ExpensesPage'),

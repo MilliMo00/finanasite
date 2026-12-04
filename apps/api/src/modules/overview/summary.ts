@@ -11,17 +11,18 @@ import { expenseRowCond, feeUsd, revenueRowCond, signedExpenseUsd, signedRevenue
  *   gross − servers & tools − marketing − other = profit before salaries
  *   − salaries & bonuses                   = net profit     (same as P&L / Overview)
  *
- * Groups: AI = category "AI"; servers & tools = categories Infrastructure / Software;
+ * Groups: TriBit withdrawal fees (Banking fees) count with payment fees; AI = category "AI"; servers & tools = categories Infrastructure / Software;
  * marketing = category or department Marketing; salaries = category or department Team.
  */
 const GROUP_SQL = sql.raw(`case
+  when lower(s.name) = 'banking fees' then 'fees'
   when lower(c.name) = 'ai' then 'ai'
   when lower(c.name) = 'team' or lower(d.name) = 'team' then 'team'
   when lower(c.name) = 'marketing' or lower(d.name) = 'marketing' then 'marketing'
   when lower(c.name) in ('infrastructure', 'software') or lower(d.name) in ('infrastructure', 'software') then 'infra'
   else 'other' end`);
 
-type Group = 'ai' | 'team' | 'marketing' | 'infra' | 'other';
+type Group = 'fees' | 'ai' | 'team' | 'marketing' | 'infra' | 'other';
 const money = (d: Decimal) => d.toFixed(2);
 
 export async function buildSummary(db: DbOrTx, org: string) {
@@ -30,7 +31,7 @@ export async function buildSummary(db: DbOrTx, org: string) {
       from payments p where p.organization_id = ${org} and ${revenueRowCond} group by 1`);
   const exp = await db.execute<{ m: string; g: Group; v: string }>(sql`
     select to_char(e.occurred_on, 'YYYY-MM') as m, ${GROUP_SQL} as g, sum(${signedExpenseUsd})::text as v
-      from expenses e left join categories c on c.id = e.category_id left join departments d on d.id = e.department_id
+      from expenses e left join categories c on c.id = e.category_id left join categories s on s.id = e.subcategory_id left join departments d on d.id = e.department_id
      where e.organization_id = ${org} and ${expenseRowCond} group by 1, 2`);
   const keys = [...new Set([...rev.map((r) => r.m), ...exp.map((r) => r.m)])].sort();
   if (!keys.length) return { from: null, months: [], totals: null };
@@ -41,7 +42,7 @@ export async function buildSummary(db: DbOrTx, org: string) {
   const rows = months.map((m) => {
     const r = rev.find((x) => x.m === m);
     const g = (k: Group) => exp.filter((x) => x.m === m && x.g === k).reduce((s, x) => s.plus(x.v), new Decimal(0));
-    const revenue = new Decimal(r?.revenue ?? 0), fees = new Decimal(r?.fees ?? 0);
+    const revenue = new Decimal(r?.revenue ?? 0), fees = new Decimal(r?.fees ?? 0).plus(g('fees'));
     const ai = g('ai'), infra = g('infra'), marketing = g('marketing'), other = g('other'), team = g('team');
     const gross = revenue.minus(ai).minus(fees);
     const beforeSalaries = gross.minus(infra).minus(marketing).minus(other);

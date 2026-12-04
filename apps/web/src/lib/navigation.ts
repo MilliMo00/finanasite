@@ -1,6 +1,6 @@
 import {
   BarChart3, Boxes, Briefcase, CalendarClock, CalendarRange, Clapperboard, FileText, Gauge, Handshake, LineChart,
-  Contact, Megaphone, PiggyBank, Plug, Receipt, Repeat, Server, Settings, TrendingUp, Users, Wallet, type LucideIcon,
+  Contact, Megaphone, PiggyBank, Plug, Receipt, Repeat, Server, Settings, Table2, TrendingUp, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { t } from '@/lib/i18n';
 
@@ -30,6 +30,7 @@ export const NAV: NavGroup[] = [
     label: null,
     items: [
       { path: '/', label: t('Overview'), icon: Gauge, phase: 2, description: t('The whole business at a glance: money in, money out, profit and what is coming up.') },
+      { path: '/fintable', label: t('Financial table'), icon: Table2, phase: 2, description: t('Month by month: money in, salaries, OpenRouter and AI, marketing, servers, profit, users and the AI markup.') },
       { path: '/metra', label: t('Users & departments'), icon: Users, phase: 7, description: t('Who uses METRA: users, CRM and Content, connections and AI models; revenue, AI cost and markup per department.') },
     ],
   },
