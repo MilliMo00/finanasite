@@ -35,7 +35,7 @@ export function ExpensesPage() {
   const del = useFinanceMutation((id: string) => api.delete(`/expenses/${id}`));
   useNewParam(() => { setEditing(null); setFormOpen(true); });
 
-  const topCats = (ref_?.categories ?? []).filter((c) => c.kind === 'expense' && !c.parentId);
+  const topCats = (ref_?.categories ?? []).filter((c) => c.kind === 'expense' && !c.parentId && (!c.isArchived || c.id === categoryId));
   const reset = (fn: () => void) => { fn(); setPage(1); };
 
   return (
@@ -73,7 +73,7 @@ export function ExpensesPage() {
             </Select>
             <Select className="w-44" aria-label={t('Department')} value={departmentId} onChange={(e) => reset(() => setDepartmentId(e.target.value))}>
               <option value="">{t('All departments')}</option>
-              {(ref_?.departments ?? []).map((d) => <option key={d.id} value={d.id}>{tName(d.name)}</option>)}
+              {(ref_?.departments ?? []).filter((d) => !d.isArchived || d.id === departmentId).map((d) => <option key={d.id} value={d.id}>{tName(d.name)}</option>)}
             </Select>
           </div>
         </div>
