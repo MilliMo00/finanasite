@@ -64,6 +64,7 @@ export function SaasPage() {
           </div>
         </>}
       />
+      {d.model === 'prepaid' && <div className="mb-4"><Alert tone="info">{t('METRA has no subscriptions: customers top up a balance. So MRR = revenue of the last 30 days; a paying customer = a METRA user who topped up in the month (current month: last 30 days); churn = paid last month but not this one. Past months show their full revenue.')}</Alert></div>}
       {empty && <div className="mb-4"><Alert tone="info">{t('No subscriptions yet. Add customers and their subscriptions under Customers — these metrics are calculated from them.')}</Alert></div>}
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

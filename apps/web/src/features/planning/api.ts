@@ -46,10 +46,10 @@ export interface BudgetMonth {
 
 export type AssumptionKey =
   | 'revenueModel' | 'startingCustomers' | 'newCustomersPerMonth' | 'churnRatePct' | 'arpu' | 'baseMonthlyRevenue' | 'revenueGrowthPct'
-  | 'feeRatePct' | 'marketingMonthly' | 'salariesMonthly' | 'otherCostsMonthly' | 'costGrowthPct' | 'includeRecurring' | 'includePlanned';
+  | 'feeRatePct' | 'aiCostPct' | 'marketingMonthly' | 'salariesMonthly' | 'otherCostsMonthly' | 'costGrowthPct' | 'includeRecurring' | 'includePlanned';
 export type Assumptions = Record<AssumptionKey, number | boolean | string>;
 export interface ForecastMonth {
-  month: string; customers: number; revenue: number; fees: number; marketing: number; salaries: number; otherCosts: number;
+  month: string; customers: number; revenue: number; fees: number; marketing: number; salaries: number; otherCosts: number; aiCost: number; bonuses: number;
   recurring: number; planned: number; costs: number; profit: number; cash: number;
 }
 export interface ScenarioResult {
@@ -58,7 +58,7 @@ export interface ScenarioResult {
 }
 export interface Forecast {
   today: string; horizon: number; startMonth: string;
-  baseline: { sources: Record<AssumptionKey, 'data' | 'default'>; historyMonths: number; historyFrom: string | null; startingCash: number; cashKnown: boolean };
+  baseline: { profitShares: Array<{ name: string; pct: number; minRevenue: number | null }>; sources: Record<AssumptionKey, 'data' | 'default'>; historyMonths: number; historyFrom: string | null; startingCash: number; cashKnown: boolean };
   actuals: Array<{ month: string; revenue: number; costs: number; profit: number; partial: boolean }>;
   scenarios: Record<ForecastScenario, ScenarioResult>;
   warnings: string[];

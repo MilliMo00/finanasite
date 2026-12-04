@@ -7,6 +7,7 @@ import type { Db, DbOrTx } from '../../db/client';
 import { latestRates } from '../../lib/fx';
 import { areaCond, expenseRowCond, signedExpenseUsd } from '../finance/ledger';
 import { loadSubscriptions, toSpan } from './spans';
+import { hasMetraCustomers, metraNow, metraSeries } from './metraSaas';
 
 type Metric = { status: 'ok'; value: number; basis?: string } | { status: 'insufficient_data'; reason: string };
 const ok = (value: number, basis?: string): Metric => ({ status: 'ok', value: Math.round(value * 100) / 100, basis });
@@ -28,7 +29,10 @@ async function marketingSpendByMonth(db: DbOrTx, org: string, from: string) {
 export async function mrrNow(db: DbOrTx, org: string, today = todayISO()): Promise<Metric> {
   const [subs, rates] = await Promise.all([loadSubscriptions(db, org), latestRates(db, org)]);
   const snap = snapshot(subs.map((s) => toSpan(s, rates)), today);
-  if (!snap.customers.size) return insufficient('No paying subscriptions recorded yet');
+  if (!snap.customers.size) {
+    if (await hasMetraCustomers(db, org)) return ok((await metraNow(db, org, today)).mrr, 'last 30 days');
+    return insufficient('No paying subscriptions recorded yet');
+  }
   if (snap.unpriced) return insufficient('Some subscriptions use a currency without an exchange rate');
   return ok(snap.mrr);
 }
@@ -40,20 +44,23 @@ export async function buildSaas(db: Db, org: string, monthsBack: number, today =
   const spans = subs.map((s) => toSpan(s, rates));
   const basisFrom = addMonths(startOfMonth(today), -BASIS_MONTHS);
   const marketing = await marketingSpendByMonth(db, org, basisFrom < first ? basisFrom : first);
-  const series = saasSeries(spans, months, today).map((m) => ({ ...m, marketingSpend: Math.round((marketing.get(m.month) ?? 0) * 100) / 100 }));
+  const prepaid = await hasMetraCustomers(db, org);
+  const series = (prepaid ? await metraSeries(db, org, months, today) : saasSeries(spans, months, today)).map((m) => ({ ...m, marketingSpend: Math.round((marketing.get(m.month) ?? 0) * 100) / 100 }));
 
   // Basis = the last N complete months (computed separately so it doesn't depend on the chart range).
   const basisMonths = Array.from({ length: BASIS_MONTHS }, (_, i) => addMonths(basisFrom, i));
-  const basis = saasSeries(spans, basisMonths, today).filter((m) => m.startCustomers > 0 || m.activeCustomers > 0 || m.newCustomers > 0);
+  const basis = (prepaid ? await metraSeries(db, org, basisMonths, today) : saasSeries(spans, basisMonths, today)).filter((m) => m.startCustomers > 0 || m.activeCustomers > 0 || m.newCustomers > 0);
   const basisLabel = basis.length ? `last ${basis.length} complete month${basis.length > 1 ? 's' : ''}` : '';
 
-  const now = snapshot(spans, today);
+  const snap = snapshot(spans, today);
+  const m30 = prepaid ? await metraNow(db, org, today) : null;
+  const now = m30 ? { mrr: m30.mrr, customers: { size: m30.paying }, unpriced: 0 } : { mrr: snap.mrr, customers: snap.customers, unpriced: snap.unpriced };
   const current = series.at(-1)!;
   const unpriced = now.unpriced > 0;
-  const noSubs = !spans.some((s) => s.paidFrom !== null);
+  const noSubs = !prepaid && !spans.some((s) => s.paidFrom !== null);
 
   const mrr: Metric = noSubs ? insufficient('No paying subscriptions recorded yet')
-    : unpriced ? insufficient('Some subscriptions use a currency without an exchange rate') : ok(now.mrr);
+    : unpriced ? insufficient('Some subscriptions use a currency without an exchange rate') : ok(now.mrr, prepaid ? 'last 30 days' : undefined);
   const arpu: Metric = mrr.status !== 'ok' ? mrr : now.customers.size ? ok(now.mrr / now.customers.size) : insufficient('No paying customers right now');
 
   const churn = averageChurnPct(basis);
@@ -84,7 +91,7 @@ export async function buildSaas(db: Db, org: string, monthsBack: number, today =
   }
 
   return {
-    today, months: monthsBack,
+    today, months: monthsBack, model: prepaid ? 'prepaid' as const : 'subscriptions' as const,
     kpis: {
       mrr, arr: mrr.status === 'ok' ? ok(mrr.value * 12) : mrr, mrrGrowth,
       activeCustomers: noSubs ? insufficient('No paying subscriptions recorded yet') : ok(now.customers.size),

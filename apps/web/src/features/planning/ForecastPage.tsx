@@ -136,7 +136,7 @@ export function ForecastPage() {
           <Table>
             <THead>
               <tr>
-                <Th>{t('Month')}</Th><Th numeric>{t('Revenue')}</Th><Th numeric>{t('Marketing')}</Th><Th numeric>{t('Team')}</Th><Th numeric>{t('Recurring')}</Th><Th numeric>{t('Planned')}</Th>
+                <Th>{t('Month')}</Th><Th numeric>{t('Revenue')}</Th><Th numeric>{t('AI')}</Th><Th numeric>{t('Marketing')}</Th><Th numeric>{t('Team')}</Th><Th numeric>{t('Bonuses')}</Th><Th numeric>{t('Recurring')}</Th><Th numeric>{t('Planned')}</Th>
                 <Th numeric>{t('Other + fees')}</Th><Th numeric>{t('Profit')}</Th><Th numeric>{t('Cash')}</Th>
                 {(sc.assumptions.revenueModel === 'customers') && <Th numeric>{t('Customers')}</Th>}
               </tr>
@@ -146,8 +146,10 @@ export function ForecastPage() {
                 <Tr key={m.month}>
                   <Td className="whitespace-nowrap font-medium">{monthName(m.month)}</Td>
                   <Td numeric>{whole(m.revenue)}</Td>
+                  <Td numeric className="text-ink-muted">{whole(m.aiCost)}</Td>
                   <Td numeric className="text-ink-muted">{whole(m.marketing)}</Td>
                   <Td numeric className="text-ink-muted">{whole(m.salaries)}</Td>
+                  <Td numeric className="text-ink-muted">{whole(m.bonuses)}</Td>
                   <Td numeric className="text-ink-muted">{whole(m.recurring)}</Td>
                   <Td numeric className="text-ink-muted">{whole(m.planned)}</Td>
                   <Td numeric className="text-ink-muted">{whole(m.otherCosts + m.fees)}</Td>

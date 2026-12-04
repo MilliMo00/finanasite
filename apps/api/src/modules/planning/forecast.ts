@@ -3,7 +3,9 @@ import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { FORECAST_HORIZONS, FORECAST_SCENARIOS, forecastOverridesSchema, type ForecastScenario } from '@metra/shared';
 import { addMonths, startOfMonth, todayISO } from '@metra/finance-engine';
-import { addMonthsKey, projectForecast, scenarioDefaults, summarize, type ForecastAssumptions } from '@metra/analytics-engine';
+import { addMonthsKey, averageChurnPct, projectForecast, scenarioDefaults, summarize, type ForecastAssumptions } from '@metra/analytics-engine';
+import { latestRates } from '../../lib/fx';
+import { hasMetraCustomers, metraNow, metraSeries } from '../customers/metraSaas';
 import type { Db } from '../../db/client';
 import { forecastAssumptions } from '../../db/schema';
 import { auditCtx, WRITE_ROLES } from '../../plugins/auth';
@@ -47,9 +49,10 @@ async function deriveBaseline(db: Db, org: string, today: string) {
      group by 1 order by 1`);
   const [costs] = await db.execute<Row>(sql`
     select coalesce(sum(${signedExpenseUsd}) filter (where lower(d.name) = 'marketing'), 0)::text as marketing,
-           coalesce(sum(${signedExpenseUsd}) filter (where lower(d.name) = 'team'), 0)::text as team,
-           coalesce(sum(${signedExpenseUsd}) filter (where d.name is null or lower(d.name) not in ('marketing','team')), 0)::text as other
-      from expenses e left join departments d on d.id = e.department_id
+           coalesce(sum(${signedExpenseUsd}) filter (where lower(d.name) = 'team' or (d.name is null and lower(coalesce(c.name, '')) = 'team')), 0)::text as team,
+           coalesce(sum(${signedExpenseUsd}) filter (where lower(c.name) = 'ai'), 0)::text as ai,
+           coalesce(sum(${signedExpenseUsd}) filter (where (d.name is null or lower(d.name) not in ('marketing','team')) and lower(coalesce(c.name, '')) not in ('ai', 'team')), 0)::text as other
+      from expenses e left join departments d on d.id = e.department_id left join categories c on c.id = e.category_id
      where e.organization_id = ${org} and ${expenseRowCond} and e.occurred_on >= ${from} and e.occurred_on < ${windowTo}
        and not exists (select 1 from recurring_expense_occurrences o where o.expense_id = e.id)
        and not exists (select 1 from planned_expenses pe where pe.expense_id = e.id)`);
@@ -70,7 +73,34 @@ async function deriveBaseline(db: Db, org: string, today: string) {
     growth = Math.max(-50, Math.min(100, growth));
   }
   const churnBase = active + Number(cust!.churned);
-  const useCustomers = active > 0 && avgRevenue > 0;
+  let useCustomers = active > 0 && avgRevenue > 0;
+  let customers = { start: active, newPerMonth: r2(Number(cust!.new_customers) / n), churn: churnBase > 0 && months ? r2((Number(cust!.churned) / n / churnBase) * 100) : 0, arpu: useCustomers ? r2(avgRevenue / active) : 0, churnFromData: Number(cust!.churned) > 0 };
+  // METRA (prepaid): customers are METRA users who top up. Returning users offset the ones who paused,
+  // so churn here is net: (lost − returning) ÷ paying at the start of the month.
+  if (active === 0 && months > 0 && await hasMetraCustomers(db, org)) {
+    const basis = (await metraSeries(db, org, Array.from({ length: months }, (_, i) => addMonths(from, i)), today)).filter((m) => !m.partial);
+    const now = await metraNow(db, org, today);
+    const net = basis.map((m) => ({ ...m, churnedCustomers: Math.max(0, m.churnedCustomers - m.reactivatedCustomers) }));
+    const churn = averageChurnPct(net).value;
+    if (now.paying > 0 && now.mrr > 0) {
+      useCustomers = true;
+      customers = {
+        start: now.paying, newPerMonth: r2(basis.reduce((s, m) => s + m.newCustomers, 0) / Math.max(basis.length, 1)),
+        churn: churn === null ? 0 : r2(churn), arpu: r2(now.mrr / now.paying), churnFromData: churn !== null,
+      };
+    }
+  }
+  // Salaries: what the active team is agreed to be paid (Team page), when known; else past Team spending.
+  const team = await db.execute<Row>(sql`
+    select compensation_amount::text as amount, compensation_currency as cur, pay_interval as iv from employees
+     where organization_id = ${org} and deleted_at is null and status = 'active' and compensation_amount is not null and pay_interval is not null`);
+  const rates = await latestRates(db, org);
+  const per = { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, annual: 1 / 12 } as Record<string, number>;
+  const committed = team.reduce((s, e) => s + Number(e.amount) * (per[e.iv!] ?? 0) * Number(e.cur === 'USD' ? 1 : rates.get(e.cur!) ?? 0), 0);
+  const shares = await db.execute<Row>(sql`
+    select full_name as name, profit_share_percent::text as pct, profit_share_min_mrr::text as min from employees
+     where organization_id = ${org} and deleted_at is null and status = 'active' and profit_share_percent > 0`);
+  const profitShares = shares.map((s) => ({ name: s.name!, pct: Number(s.pct), minRevenue: s.min === null ? null : Number(s.min) }));
 
   const accounts = await accountBalances(db, org);
   const activeAcc = accounts.filter((a) => a.isActive);
@@ -80,15 +110,16 @@ async function deriveBaseline(db: Db, org: string, today: string) {
   const has = months > 0;
   const assumptions: ForecastAssumptions = {
     revenueModel: useCustomers ? 'customers' : 'growth',
-    startingCustomers: active,
-    newCustomersPerMonth: r2(Number(cust!.new_customers) / n),
-    churnRatePct: churnBase > 0 && months ? r2((Number(cust!.churned) / n / churnBase) * 100) : 0,
-    arpu: useCustomers ? r2(avgRevenue / active) : 0,
+    startingCustomers: customers.start,
+    newCustomersPerMonth: customers.newPerMonth,
+    churnRatePct: customers.churn,
+    arpu: customers.arpu,
     baseMonthlyRevenue: r2(avgRevenue),
     revenueGrowthPct: growth === null ? 0 : r2(growth),
     feeRatePct: revenue > 0 ? r2((Number(rev!.fees) / revenue) * 100) : 0,
+    aiCostPct: revenue > 0 ? Math.min(100, r2((Number(costs!.ai) / revenue) * 100)) : 0,
     marketingMonthly: r2(Number(costs!.marketing) / n),
-    salariesMonthly: r2(Number(costs!.team) / n),
+    salariesMonthly: committed > 0 ? r2(committed) : r2(Number(costs!.team) / n),
     otherCostsMonthly: r2(Number(costs!.other) / n),
     costGrowthPct: 0,
     includeRecurring: true,
@@ -98,19 +129,20 @@ async function deriveBaseline(db: Db, org: string, today: string) {
     revenueModel: 'data',
     startingCustomers: 'data',
     newCustomersPerMonth: has ? 'data' : 'default',
-    churnRatePct: has && Number(cust!.churned) > 0 ? 'data' : 'default',
+    churnRatePct: has && customers.churnFromData ? 'data' : 'default',
     arpu: useCustomers ? 'data' : 'default',
     baseMonthlyRevenue: has ? 'data' : 'default',
     revenueGrowthPct: growth === null ? 'default' : 'data',
     feeRatePct: revenue > 0 ? 'data' : 'default',
+    aiCostPct: revenue > 0 ? 'data' : 'default',
     marketingMonthly: has ? 'data' : 'default',
-    salariesMonthly: has ? 'data' : 'default',
+    salariesMonthly: has || committed > 0 ? 'data' : 'default',
     otherCostsMonthly: has ? 'data' : 'default',
     costGrowthPct: 'default',
     includeRecurring: 'default',
     includePlanned: 'default',
   };
-  return { assumptions, sources, historyMonths: months, historyFrom: from, startingCash, cashKnown };
+  return { assumptions, sources, historyMonths: months, historyFrom: from, startingCash, cashKnown, profitShares };
 }
 
 /** Actual monthly results for the chart (last 6 months incl. the current, partial one). */
@@ -153,7 +185,7 @@ export async function buildForecast(db: Db, org: string, horizon: number, today 
     const overrides = forecastOverridesSchema.safeParse(stored.find((x) => x.scenario === s)?.assumptions ?? {});
     const ov = overrides.success ? overrides.data : {};
     const assumptions = { ...defaults, ...ov } as ForecastAssumptions;
-    const months = projectForecast({ assumptions, startMonth, months: horizon, startingCash: baseline.startingCash, recurringByMonth: recurring, plannedByMonth: planned });
+    const months = projectForecast({ assumptions, startMonth, months: horizon, startingCash: baseline.startingCash, recurringByMonth: recurring, plannedByMonth: planned, profitShares: baseline.profitShares });
     return [s, { assumptions, defaults, overrides: ov, months, summary: summarize(months) }];
   })) as Record<ForecastScenario, ScenarioResult>;
 
@@ -168,7 +200,7 @@ export async function buildForecast(db: Db, org: string, horizon: number, today 
 
   return {
     today, horizon, startMonth,
-    baseline: { sources: baseline.sources, historyMonths: baseline.historyMonths, historyFrom: baseline.historyFrom, startingCash: baseline.startingCash, cashKnown: baseline.cashKnown },
+    baseline: { profitShares: baseline.profitShares, sources: baseline.sources, historyMonths: baseline.historyMonths, historyFrom: baseline.historyFrom, startingCash: baseline.startingCash, cashKnown: baseline.cashKnown },
     actuals: history, scenarios, warnings,
   };
 }

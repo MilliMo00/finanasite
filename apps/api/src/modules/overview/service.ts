@@ -6,6 +6,7 @@ import type { Db } from '../../db/client';
 import { latestRates } from '../../lib/fx';
 import { ensureOccurrences } from '../planning/recurring';
 import { mrrNow } from '../customers/saas';
+import { hasMetraCustomers, metraNow } from '../customers/metraSaas';
 import { buildAlerts } from '../reports/alerts';
 import { accountBalances, expenseRowCond, feeUsd, revenueRowCond, signedExpenseUsd, signedRevenueUsd } from '../finance/ledger';
 
@@ -50,7 +51,10 @@ export async function buildOverview(db: Db, org: string, period: Period, today: 
   const hasAnyTransactions = num(counts!.payments) + num(counts!.expenses) > 0;
 
   // ---- Subscriptions → MRR / ARR -----------------------------------------------
-  const mrr: Metric = await mrrNow(db, org);
+  const mrr: Metric = await mrrNow(db, org, today);
+  // METRA (prepaid): paying = topped up in the last 30 days; total = everyone who ever topped up.
+  const metraCustomers = num(counts!.customers) === 0 && await hasMetraCustomers(db, org)
+    ? await metraNow(db, org, today).then((m) => ({ value: m.paying, total: m.total, basis: 'metra' as const })) : null;
 
   // ---- Cash balance ---------------------------------------------------------------
   const accounts = await accountBalances(db, org);
@@ -95,12 +99,19 @@ export async function buildOverview(db: Db, org: string, period: Period, today: 
   expensesByCategory.sort((a, b) => b.value - a.value);
 
   // ---- Customer growth ------------------------------------------------------------------
-  const custRows = await db.execute<Row>(sql`
+  // METRA customers have no records here: a customer appears with their first top-up.
+  const firstTopups = sql`(select metra_user_id, min(occurred_at)::date as d from metra_topups where organization_id = ${org} group by 1)`;
+  const custRows = metraCustomers
+    ? await db.execute<Row>(sql`select date_trunc(${trunc}, f.d)::date::text as k, count(*)::text as n from ${firstTopups} f
+        where f.d between ${period.from} and ${period.to} group by 1`)
+    : await db.execute<Row>(sql`
     select date_trunc(${trunc}, coalesce(registered_on, created_at::date))::date::text as k, count(*)::text as n
       from customers where organization_id = ${org} and deleted_at is null
        and coalesce(registered_on, created_at::date) between ${period.from} and ${period.to}
      group by 1`);
-  const [custBase] = await db.execute<Row>(sql`
+  const [custBase] = metraCustomers
+    ? await db.execute<Row>(sql`select count(*)::text as n from ${firstTopups} f where f.d < ${period.from}`)
+    : await db.execute<Row>(sql`
     select count(*)::text as n from customers where organization_id = ${org} and deleted_at is null
        and coalesce(registered_on, created_at::date) < ${period.from}`);
   const newBy = new Map(custRows.map((r) => [r.k!, num(r.n)]));
@@ -170,7 +181,7 @@ export async function buildOverview(db: Db, org: string, period: Period, today: 
       profitMargin: margin,
       mrr,
       arr: mrr.status === 'ok' ? ok(round(mrr.value * 12)) : mrr,
-      activeCustomers: { value: num(counts!.active_customers), total: num(counts!.customers) },
+      activeCustomers: metraCustomers ?? { value: num(counts!.active_customers), total: num(counts!.customers) },
       cashBalance: cash,
       upcomingExpenses: { value: round(upcomingTotal), days: UPCOMING_DAYS, count: upcoming.filter((u) => !u.overdue).length },
     },

@@ -51,7 +51,7 @@ export interface SaasMonth {
 export type SaasKpi = 'mrr' | 'arr' | 'mrrGrowth' | 'activeCustomers' | 'newCustomersThisMonth' | 'trials' | 'arpu'
   | 'customerChurn' | 'revenueChurn' | 'ltv' | 'cac' | 'ltvToCac' | 'paybackMonths';
 export interface Saas {
-  today: string; months: number; kpis: Record<SaasKpi, Metric>; series: SaasMonth[];
+  today: string; months: number; model: 'prepaid' | 'subscriptions'; kpis: Record<SaasKpi, Metric>; series: SaasMonth[];
   mrrByProduct: Array<{ productId: string; value: number }>; basisMonths: number;
 }
 

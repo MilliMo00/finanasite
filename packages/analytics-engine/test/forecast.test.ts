@@ -3,7 +3,7 @@ import { projectForecast, scenarioDefaults, summarize, type ForecastAssumptions 
 
 const base: ForecastAssumptions = {
   revenueModel: 'customers', startingCustomers: 100, newCustomersPerMonth: 10, churnRatePct: 5, arpu: 50,
-  baseMonthlyRevenue: 0, revenueGrowthPct: 0, feeRatePct: 2, marketingMonthly: 500, salariesMonthly: 2000,
+  baseMonthlyRevenue: 0, revenueGrowthPct: 0, feeRatePct: 2, aiCostPct: 0, marketingMonthly: 500, salariesMonthly: 2000,
   otherCostsMonthly: 300, costGrowthPct: 0, includeRecurring: true, includePlanned: true,
 };
 
@@ -44,5 +44,22 @@ describe('forecast', () => {
     const s = summarize(m);
     expect(s.cashRunsOutIn).toBe('2026-02-01');
     expect(s.lowestCashMonth).toBe('2026-03-01');
+  });
+});
+
+describe('AI cost and profit-share bonuses', () => {
+  const a = { revenueModel: 'growth' as const, startingCustomers: 0, newCustomersPerMonth: 0, churnRatePct: 0, arpu: 0,
+    baseMonthlyRevenue: 4000, revenueGrowthPct: 50, feeRatePct: 0, aiCostPct: 30, marketingMonthly: 100, salariesMonthly: 600,
+    otherCostsMonthly: 0, costGrowthPct: 0, includeRecurring: false, includePlanned: false };
+  const months = projectForecast({ assumptions: a, startMonth: '2027-01-01', months: 2, startingCash: 0, recurringByMonth: {}, plannedByMonth: {},
+    profitShares: [{ name: 'Lead tech', pct: 20, minRevenue: 5000 }, { name: 'AI tech', pct: 10, minRevenue: 10000 }] });
+  it('AI cost follows revenue', () => {
+    expect(months[0]).toMatchObject({ revenue: 6000, aiCost: 1800 });
+  });
+  it('a bonus starts only once revenue reaches its threshold, as a share of profit before bonuses', () => {
+    // Jan: 6000 − 1800 − 100 − 600 = 3500 → 20% = 700 (second share needs 10000).
+    expect(months[0]).toMatchObject({ bonuses: 700, profit: 2800 });
+    // Feb: 9000 − 2700 − 700 = 5600 → 1120.
+    expect(months[1]).toMatchObject({ revenue: 9000, bonuses: 1120, profit: 4480 });
   });
 });

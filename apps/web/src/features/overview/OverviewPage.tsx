@@ -19,7 +19,7 @@ import type { FinAlert } from '@/features/reports/api';
 import { t, intlLocale } from '@/lib/i18n';
 import { DepartmentsOverview } from '@/features/metra/MetraAnalytics';
 
-type Metric = { status: 'ok'; value: number } | { status: 'insufficient_data'; reason: string };
+type Metric = { status: 'ok'; value: number; basis?: string } | { status: 'insufficient_data'; reason: string };
 interface Overview {
   period: { from: string; to: string };
   bucket: 'day' | 'month';
@@ -29,7 +29,7 @@ interface Overview {
     expenses: { value: number; change: number | null; paymentFees: number };
     netProfit: { value: number; change: number | null };
     profitMargin: Metric; mrr: Metric; arr: Metric;
-    activeCustomers: { value: number; total: number };
+    activeCustomers: { value: number; total: number; basis?: 'metra' };
     cashBalance: Metric;
     upcomingExpenses: { value: number; days: number; count: number };
   };
@@ -110,11 +110,11 @@ export function OverviewPage() {
               footnote={o.kpis.cashBalance.status !== 'ok' ? o.kpis.cashBalance.reason : t('today')} />
             <KpiCard label={t('MRR')} explanation={t('Monthly Recurring Revenue: what all active subscriptions bring in per month (yearly plans count as 1/12). It shows predictable income.')}
               value={metricValue(o.kpis.mrr, (n) => formatMoney(n))} insufficientData={o.kpis.mrr.status !== 'ok'}
-              footnote={o.kpis.mrr.status !== 'ok' ? o.kpis.mrr.reason : t('today')} />
+              footnote={o.kpis.mrr.status !== 'ok' ? o.kpis.mrr.reason : o.kpis.mrr.basis === 'last 30 days' ? t('revenue of the last 30 days (METRA top-ups)') : t('today')} />
             <KpiCard label={t('ARR')} explanation={t('Annual Recurring Revenue = MRR × 12. What subscriptions would bring in over a year if nothing changes.')}
               value={metricValue(o.kpis.arr, (n) => formatMoney(n))} insufficientData={o.kpis.arr.status !== 'ok'} />
-            <KpiCard label={t('Active Customers')} explanation={t('Customers whose status is Active right now.')}
-              value={o.kpis.activeCustomers.value} footnote={t('{0} customers in total', { 0: o.kpis.activeCustomers.total })} />
+            <KpiCard label={t('Active Customers')} explanation={o.kpis.activeCustomers.basis === 'metra' ? t('METRA users who topped up their balance in the last 30 days.') : t('Customers whose status is Active right now.')}
+              value={o.kpis.activeCustomers.value} footnote={o.kpis.activeCustomers.basis === 'metra' ? t('topped up in 30 days · {0} customers ever paid', { 0: o.kpis.activeCustomers.total }) : t('{0} customers in total', { 0: o.kpis.activeCustomers.total })} />
             <KpiCard label={t('Upcoming Expenses')} icon={<CalendarClock className="size-4" />}
               explanation={t('Planned and recurring payments due in the next {0} days. Not yet counted as expenses.', { 0: o.kpis.upcomingExpenses.days })}
               value={formatMoney(o.kpis.upcomingExpenses.value)} footnote={t('{0} payments · next {1} days', { 0: o.kpis.upcomingExpenses.count, 1: o.kpis.upcomingExpenses.days })} />

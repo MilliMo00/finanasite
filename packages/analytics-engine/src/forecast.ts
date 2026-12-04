@@ -5,9 +5,10 @@
  *   customers(t) = customers(t−1) × (1 − churn) + newCustomers
  *   revenue(t)   = 'customers' model: customers(t) × ARPU
  *                  'growth' model:    baseRevenue × (1 + revenueGrowth)^t
- *   costs(t)     = fees (revenue × feeRate) + marketing + salaries
+ *   costs(t)     = fees (revenue × feeRate) + AI (revenue × aiCost%) + marketing + salaries
  *                  + otherCosts × (1 + costGrowth)^t + recurring(t) + planned(t)
- *   profit(t)    = revenue(t) − costs(t)
+ *   bonuses(t)   = Σ profit shares: pct × (revenue − costs) when revenue(t) ≥ the share's threshold
+ *   profit(t)    = revenue(t) − costs(t) − bonuses(t)
  *   cash(t)      = cash(t−1) + profit(t)      (no distributions, no financing)
  *
  * Recurring and planned amounts come from the actual schedules, so they are excluded
@@ -28,6 +29,8 @@ export interface ForecastAssumptions {
   revenueGrowthPct: number;
   /** Payment/provider fees as percent of revenue. */
   feeRatePct: number;
+  /** AI provider cost as percent of revenue (it grows with usage). */
+  aiCostPct: number;
   marketingMonthly: number;
   salariesMonthly: number;
   /** Other variable costs per month (excluding recurring & planned), USD. */
@@ -46,6 +49,9 @@ export interface ForecastMonth {
   marketing: number;
   salaries: number;
   otherCosts: number;
+  aiCost: number;
+  /** Profit-share bonuses (e.g. technician's % of net profit above a revenue threshold). */
+  bonuses: number;
   recurring: number;
   planned: number;
   costs: number;
@@ -62,6 +68,8 @@ export interface ForecastInput {
   /** Scheduled costs by month key (YYYY-MM-01), USD. */
   recurringByMonth: Record<string, number>;
   plannedByMonth: Record<string, number>;
+  /** Team members paid a percent of net profit once monthly revenue reaches a threshold. */
+  profitShares?: Array<{ name: string; pct: number; minRevenue: number | null }>;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -88,12 +96,17 @@ export function projectForecast(input: ForecastInput): ForecastMonth[] {
     const otherCosts = a.otherCostsMonthly * Math.pow(1 + a.costGrowthPct / 100, t);
     const recurring = a.includeRecurring ? input.recurringByMonth[month] ?? 0 : 0;
     const planned = a.includePlanned ? input.plannedByMonth[month] ?? 0 : 0;
-    const costs = fees + a.marketingMonthly + a.salariesMonthly + otherCosts + recurring + planned;
+    const aiCost = revenue * ((a.aiCostPct ?? 0) / 100);
+    const costs0 = fees + aiCost + a.marketingMonthly + a.salariesMonthly + otherCosts + recurring + planned;
+    const before = revenue - costs0;
+    const bonuses = (input.profitShares ?? []).reduce((s, p) =>
+      s + (before > 0 && (p.minRevenue === null || revenue >= p.minRevenue) ? before * (p.pct / 100) : 0), 0);
+    const costs = costs0 + bonuses;
     const profit = revenue - costs;
     cash += profit;
     out.push({
       month, customers: Math.round(customers * 10) / 10, revenue: r2(revenue), fees: r2(fees), marketing: r2(a.marketingMonthly),
-      salaries: r2(a.salariesMonthly), otherCosts: r2(otherCosts), recurring: r2(recurring), planned: r2(planned),
+      salaries: r2(a.salariesMonthly), otherCosts: r2(otherCosts), aiCost: r2(aiCost), bonuses: r2(bonuses), recurring: r2(recurring), planned: r2(planned),
       costs: r2(costs), profit: r2(profit), cash: r2(cash),
     });
   }

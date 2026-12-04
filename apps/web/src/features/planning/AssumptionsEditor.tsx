@@ -28,8 +28,9 @@ const GROUPS: Array<{ title: string; fields: FieldDef[] }> = [
   {
     title: t('Costs per month'),
     fields: [
-      { key: 'marketingMonthly', label: t('Marketing budget'), unit: '$', tip: t('Monthly marketing spend (Marketing department), excluding recurring bills.') },
-      { key: 'salariesMonthly', label: t('Salaries & team'), unit: '$', tip: t('Monthly team costs (Team department), excluding recurring bills.') },
+      { key: 'aiCostPct', label: t('AI cost, % of revenue'), unit: '%', tip: t('AI provider cost (OpenRouter etc.) as a share of revenue: grows together with usage. From the last complete months: AI expenses ÷ revenue.') },
+      { key: 'marketingMonthly', label: t('Marketing budget'), unit: '$', tip: t('Planned marketing spend per month. Enter what you intend to spend (ads, influencers…) to see its effect on profit and cash.') },
+      { key: 'salariesMonthly', label: t('Salaries & team'), unit: '$', tip: t('Salaries agreed with the active team (Team page, monthly equivalent). Bonuses from profit are calculated separately.') },
       { key: 'otherCostsMonthly', label: t('Other variable costs'), unit: '$', tip: t('All other one-off spending per month, excluding recurring bills and planned expenses.') },
       { key: 'costGrowthPct', label: t('Other costs growth per month'), unit: '%', tip: t('How fast other variable costs grow each month.') },
     ],
@@ -130,6 +131,16 @@ export function AssumptionsEditor({ forecast, scenario, canWrite }: { forecast: 
             </ul>
           </div>
         ))}
+        <div className="mt-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">{t('Bonuses from profit')}</h4>
+          {forecast.baseline.profitShares.length ? (
+            <ul className="divide-y divide-border text-[13px]">
+              {forecast.baseline.profitShares.map((p) => (
+                <li key={p.name} className="py-2.5">{t('{0}: {1}% of net profit', { 0: p.name, 1: p.pct })}{p.minRevenue !== null ? ` · ${t('from {0} revenue per month', { 0: '$' + p.minRevenue.toLocaleString() })}` : ''}</li>
+              ))}
+            </ul>
+          ) : <p className="py-2.5 text-[13px] text-ink-subtle">{t('None. Set a bonus on the Team page (Bonus: % of net profit).')}</p>}
+        </div>
         <div className="mt-3">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">{t('Scheduled costs')}</h4>
           <ul className="divide-y divide-border">

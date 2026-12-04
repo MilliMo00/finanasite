@@ -83,6 +83,7 @@ export const forecastOverridesSchema = z
     baseMonthlyRevenue: z.number().min(0).max(1e10),
     revenueGrowthPct: z.number().min(-100).max(1000),
     feeRatePct: z.number().min(0).max(100),
+    aiCostPct: z.number().min(0).max(100),
     marketingMonthly: z.number().min(0).max(1e9),
     salariesMonthly: z.number().min(0).max(1e9),
     otherCostsMonthly: z.number().min(0).max(1e9),
