@@ -130,6 +130,7 @@ export async function openRouterSummary(db: Db, org: string, today = new Date().
     daysLeft: bal && avgDaily && avgDaily.gt(0) ? Math.max(0, Math.floor(bal.div(avgDaily).toNumber())) : null,
     thisMonth: await month(monthStart(today), today),
     lastMonth: await month(monthStart(prevEnd), prevEnd),
+    allTime: await month('2000-01-01', today),
     topups: topups.map((t) => ({ id: t.id, occurredOn: t.occurred_on, amount: new Decimal(t.amount).toFixed(2), from: t.from_name })),
   };
 }

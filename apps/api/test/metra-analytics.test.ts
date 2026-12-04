@@ -97,3 +97,24 @@ describe('METRA analytics: departments, AI cost, profit split', () => {
     expect(oct).toMatchObject({ netProfit: '4240.00', bonusesPaid: '1060.00', base: '5300.00', bonusTotal: '1060.00', remainder: '4240.00' });
   });
 });
+
+describe('Overview summary since the start', () => {
+  it('bridges revenue → gross → before salaries → net with a running total', async () => {
+    const ctx = await makeTestApp();
+    const c = await setupOwner(ctx.app);
+    const org = (await ctx.sql`select id from organizations limit 1`)[0]!.id;
+    const cat = (name: string) => ctx.sql`select id from categories where organization_id = ${org} and name = ${name} and parent_id is null`.then((r) => r[0]!.id);
+    await c.post('/api/income', { occurredOn: '2026-10-10', amount: '1000', currency: 'USD', description: 'Top-ups' });
+    await c.post('/api/income', { occurredOn: '2026-11-10', amount: '2000', currency: 'USD', description: 'Top-ups' });
+    await c.post('/api/expenses', { occurredOn: '2026-10-12', amount: '300', description: 'AI usage', categoryId: await cat('AI') });
+    await c.post('/api/expenses', { occurredOn: '2026-10-01', amount: '99', description: 'Servers', categoryId: await cat('Infrastructure') });
+    await c.post('/api/expenses', { occurredOn: '2026-10-31', amount: '600', description: 'Salaries', categoryId: await cat('Team') });
+    await c.post('/api/expenses', { occurredOn: '2026-11-30', amount: '600', description: 'Salaries', categoryId: await cat('Team') });
+    const s = (await c.get('/api/overview/summary')).json();
+    expect(s.from).toBe('2026-10');
+    expect(s.months[0]).toMatchObject({ month: '2026-10', revenue: '1000.00', gross: '700.00', beforeSalaries: '601.00', net: '1.00', cumulative: '1.00' });
+    expect(s.months[1]).toMatchObject({ month: '2026-11', net: '1400.00', cumulative: '1401.00' });
+    expect(s.totals).toMatchObject({ revenue: '3000.00', ai: '300.00', infra: '99.00', team: '1200.00', net: '1401.00', profitableMonths: 2 });
+    await ctx.app.close(); await ctx.sql.end();
+  });
+});

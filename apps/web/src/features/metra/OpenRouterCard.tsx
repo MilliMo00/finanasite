@@ -16,6 +16,7 @@ export interface OpenRouterSummary {
   daysLeft: number | null;
   thisMonth: MarkupStats;
   lastMonth: MarkupStats;
+  allTime: MarkupStats;
   topups: Array<{ id: string; occurredOn: string; amount: string; from: string | null }>;
 }
 
@@ -115,20 +116,22 @@ export function OpenRouterCard({ className = '' }: { className?: string }) {
             <p className="text-[13px] text-ink-subtle">{t('Appears after the first METRA AI sync with CRM AI usage.')}</p>
           ) : (<>
             <div>
-              <div className={`text-[28px] font-semibold leading-tight tabular ${bal! < 0 ? 'text-negative' : ''}`}>{formatMoney(bal!)}</div>
+              {s.account.reconciled
+                ? <div className={`text-[28px] font-semibold leading-tight tabular ${bal! < 0 ? 'text-negative' : ''}`}>{formatMoney(bal!)}</div>
+                : <div className="text-[20px] font-semibold leading-tight text-ink-muted">{t('Balance not entered yet')}</div>}
               <div className="mt-0.5 text-[12.5px] text-ink-subtle">
                 {s.avgDailyCost ? t('≈ {0} per day (last 7 days)', { 0: formatMoney(s.avgDailyCost) }) : t('No usage in the last 7 days')}
-                {s.daysLeft !== null && bal! > 0 && <> · <span className={low ? 'font-medium text-negative' : ''}>{t('enough for ~{0} days', { 0: s.daysLeft })}</span></>}
+                {s.account.reconciled && s.daysLeft !== null && bal! > 0 && <> · <span className={low ? 'font-medium text-negative' : ''}>{t('enough for ~{0} days', { 0: s.daysLeft })}</span></>}
               </div>
             </div>
             {canWrite && (
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => setDlg('topup')}><Plus className="size-4" />{t('Top up')}</Button>
-                <Button size="sm" variant="ghost" onClick={() => setDlg('reconcile')}><Scale className="size-4" />{t('Enter balance')}</Button>
+                <Button size="sm" variant={s.account.reconciled ? 'ghost' : 'primary'} onClick={() => setDlg('reconcile')}><Scale className="size-4" />{t('Enter balance')}</Button>
               </div>
             )}
             {!s.account.reconciled && (
-              <Alert tone="warning">{t('Enter the balance OpenRouter shows now (button “Enter balance”): until then the balance counts all usage since the start and no top-ups.')}</Alert>
+              <Alert tone="info">{t('Open openrouter.ai → Credits, see how much is left and enter it with “Enter balance”. From then on the card shows what is left, how many days it lasts and when to top up.')}</Alert>
             )}
             {s.account.reconciled && low && bal! > 0 && <Alert tone="warning">{t('Top up soon: the balance lasts about {0} more days.', { 0: s.daysLeft })}</Alert>}
             {s.account.reconciled && bal! <= 0 && <Alert tone="warning">{t('The calculated balance is at or below zero. Top up, or enter the real balance if it differs.')}</Alert>}
@@ -136,6 +139,7 @@ export function OpenRouterCard({ className = '' }: { className?: string }) {
           <div className="grid gap-3 border-t border-border pt-4">
             <MarkupLine label={t('This month')} s={s.thisMonth} />
             <MarkupLine label={t('Last month')} s={s.lastMonth} />
+            <MarkupLine label={t('All time')} s={s.allTime} />
           </div>
           {!!s.topups.length && (
             <div className="border-t border-border pt-3">
