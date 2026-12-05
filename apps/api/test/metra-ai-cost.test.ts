@@ -25,30 +25,35 @@ describe('AI usage → expenses, OpenRouter balance', () => {
   });
   afterAll(async () => { await ctx.app.close(); await ctx.sql.end(); });
 
-  it('one paid AI expense per provider and month; OpenRouter paid from its own account', async () => {
-    expect(await syncAiUsageExpenses(ctx.db, org)).toMatchObject({ created: 3, updated: 0 });
+  it('one paid AI expense per provider and day; OpenRouter paid from its own account', async () => {
+    expect(await syncAiUsageExpenses(ctx.db, org)).toMatchObject({ created: 4, updated: 0 });
     const rows = await aiExpenses();
-    const oct = rows.find((r) => r.external_id === 'ai-usage:openrouter:2026-10')!;
-    expect(oct).toMatchObject({ amount: '40.01', occurred_on: '2026-10-20', vendor: 'OpenRouter', category: 'AI' });
+    expect(rows.find((r) => r.external_id === 'ai-usage:openrouter:2026-10-05')).toMatchObject({ amount: '30', occurred_on: '2026-10-05', vendor: 'OpenRouter', category: 'AI' });
+    const oct = rows.find((r) => r.external_id === 'ai-usage:openrouter:2026-10-20')!;
+    expect(oct).toMatchObject({ amount: '10.01', occurred_on: '2026-10-20' });
     expect(oct.account_id).toBeTruthy();
-    expect(rows.find((r) => r.external_id === 'ai-usage:xai:2026-10')).toMatchObject({ amount: '2.5', vendor: 'xAI', account_id: null });
+    expect(rows.find((r) => r.external_id === 'ai-usage:xai:2026-10-07')).toMatchObject({ amount: '2.5', vendor: 'xAI', account_id: null });
     // It is an expense: net profit of October is −(40.01 + 2.5).
     const pnl = (await c.get('/api/reports/pnl?from=2026-10&to=2026-10')).json();
     expect(pnl.rows.find((r: any) => r.key === 'profit').values[0]).toBe('-42.51');
     // Every row is audited.
     const audits = await ctx.sql`select count(*)::int as n from audit_logs where entity_type = 'expense' and action = 'create'`;
-    expect(audits[0]!.n).toBe(3);
+    expect(audits[0]!.n).toBe(4);
   });
 
   it('is idempotent, follows new usage, and never brings back an expense the user deleted', async () => {
-    expect(await syncAiUsageExpenses(ctx.db, org)).toMatchObject({ created: 0, updated: 0 });
-    await aiRow('2026-10-25', 'crm', '', '5');
+    expect(await syncAiUsageExpenses(ctx.db, org)).toMatchObject({ created: 0, updated: 0, retired: 0 });
+    await aiRow('2026-10-20', 'crm', '', '5');
     expect(await syncAiUsageExpenses(ctx.db, org)).toMatchObject({ created: 0, updated: 1 });
-    expect((await aiExpenses()).find((r) => r.external_id === 'ai-usage:openrouter:2026-10')).toMatchObject({ amount: '45.01', occurred_on: '2026-10-25' });
-    const [x] = await ctx.sql`select id from expenses where external_id = 'ai-usage:xai:2026-10'`;
+    expect((await aiExpenses()).find((r) => r.external_id === 'ai-usage:openrouter:2026-10-20')).toMatchObject({ amount: '15.01', occurred_on: '2026-10-20' });
+    // A monthly row from an earlier version is retired (soft-deleted, audited) and the days take its place.
+    await ctx.sql`update expenses set external_id = 'ai-usage:openrouter:2026-10' where external_id = 'ai-usage:openrouter:2026-10-05'`;
+    expect(await syncAiUsageExpenses(ctx.db, org)).toMatchObject({ created: 1, retired: 1 });
+    expect((await aiExpenses()).map((r) => r.external_id).filter((x) => x.startsWith('ai-usage:openrouter:2026-10'))).toEqual(['ai-usage:openrouter:2026-10-05', 'ai-usage:openrouter:2026-10-20']);
+    const [x] = await ctx.sql`select id from expenses where external_id = 'ai-usage:xai:2026-10-07'`;
     expect((await ctx.app.inject({ method: 'DELETE', url: `/api/expenses/${x!.id}`, headers: { cookie: c.cookie, 'x-requested-with': 'metra' } })).statusCode).toBe(200);
     await syncAiUsageExpenses(ctx.db, org);
-    expect((await aiExpenses()).some((r) => r.external_id === 'ai-usage:xai:2026-10')).toBe(false);
+    expect((await aiExpenses()).some((r) => r.external_id === 'ai-usage:xai:2026-10-07')).toBe(false);
   });
 
   it('balance = reconciled amount + top-ups − usage; top-up is a transfer, not an expense', async () => {

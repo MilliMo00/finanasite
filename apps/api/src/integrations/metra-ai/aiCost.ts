@@ -3,13 +3,13 @@ import { Decimal } from '@metra/finance-engine';
 import type { Db, DbOrTx, Tx } from '../../db/client';
 import { categories, expenses, financialAccounts } from '../../db/schema';
 import type { AuditContext } from '../../lib/audit';
-import { insertAudited, updateAudited } from '../../lib/audited';
+import { insertAudited, softDeleteAudited, updateAudited } from '../../lib/audited';
 import { buildExpense } from '../../modules/finance/expenses';
 import { accountBalances, accountFlowsSql } from '../../modules/finance/ledger';
 
 /**
- * AI usage → expenses. METRA logs what every AI call cost at the provider. Once a month per
- * provider that becomes one paid expense (category AI), updated while the month runs, so net
+ * AI usage → expenses. METRA logs what every AI call cost at the provider. Every day per
+ * provider that becomes one paid expense (category AI), updated while the day runs, so net
  * profit everywhere (Overview, P&L, Partners) includes the AI cost without manual entry.
  *
  * OpenRouter (the CRM's models) is a prepaid balance: it is a financial account. Top-ups are
@@ -25,7 +25,7 @@ export function providerLabel(surface: string, provider: string): string {
     ?? (provider.trim() || 'Other AI');
 }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-export const aiExternalId = (label: string, month: string) => `ai-usage:${slug(label)}:${month}`;
+export const aiExternalId = (label: string, day: string) => `ai-usage:${slug(label)}:${day}`;
 
 /** The OpenRouter balance account (created on first use). */
 export async function openRouterAccount(tx: DbOrTx, org: string, ctx: AuditContext | null) {
@@ -35,7 +35,7 @@ export async function openRouterAccount(tx: DbOrTx, org: string, ctx: AuditConte
   if (row || !ctx) return row ?? null;
   return insertAudited<typeof financialAccounts.$inferSelect>(tx, financialAccounts, {
     organizationId: org, name: OPENROUTER, type: 'payment_provider', currency: 'USD', institution: OPENROUTER, openingBalance: '0',
-    notes: 'Prepaid AI balance. Top-ups: transfers into this account. AI usage from METRA is deducted as a monthly expense.',
+    notes: 'Prepaid AI balance. Top-ups: transfers into this account. AI usage from METRA is deducted as a daily expense.',
   }, ctx, 'financial_account');
 }
 
@@ -50,14 +50,14 @@ async function aiCategory(tx: Tx, org: string) {
 }
 
 /**
- * Bring the monthly AI usage expenses in line with METRA's log. Idempotent. An expense the user
+ * Bring the daily AI usage expenses in line with METRA's log. Idempotent. An expense the user
  * deleted is not recreated; fields the user changed (category, notes…) are kept — only the
  * amount and date follow the usage.
  */
 export async function syncAiUsageExpenses(db: Db, org: string) {
   const ctx: AuditContext = { organizationId: org, userId: null, ip: null };
   const usage = await db.execute<{ m: string; surface: string; provider: string; cost: string; last: string }>(sql`
-    select to_char(day, 'YYYY-MM') as m, surface, provider, sum(cost_usd)::text as cost, max(day)::text as last
+    select day::text as m, surface, provider, sum(cost_usd)::text as cost, max(day)::text as last
       from metra_ai_usage_daily where organization_id = ${org} group by 1, 2, 3`);
   const wanted = new Map<string, { label: string; month: string; cost: Decimal; last: string }>();
   for (const u of usage) {
@@ -68,11 +68,15 @@ export async function syncAiUsageExpenses(db: Db, org: string) {
     if (u.last > w.last) w.last = u.last;
     wanted.set(id, w);
   }
-  const stats = { created: 0, updated: 0 };
+  const stats = { created: 0, updated: 0, retired: 0 };
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ai-usage:${org}`}))`);
     const cat = await aiCategory(tx, org);
     const openRouter = [...wanted.values()].some((w) => w.label === OPENROUTER) ? await openRouterAccount(tx, org, ctx) : null;
+    // Earlier versions kept one expense per provider and month (dated the last day): replaced by daily ones.
+    const monthly = await tx.select().from(expenses).where(and(eq(expenses.organizationId, org), eq(expenses.source, 'metra_ai_api'),
+      isNull(expenses.deletedAt), sql`${expenses.externalId} ~ '^ai-usage:[^:]+:[0-9]{4}-[0-9]{2}$'`));
+    for (const row of monthly) { await softDeleteAudited(tx, expenses, row, ctx, 'expense'); stats.retired++; }
     for (const [externalId, w] of wanted) {
       const amount = w.cost.toDecimalPlaces(2);
       const [existing] = await tx.select().from(expenses)
@@ -81,9 +85,9 @@ export async function syncAiUsageExpenses(db: Db, org: string) {
       if (!existing) {
         if (amount.lte(0)) continue;
         const values = await buildExpense(tx, org, {
-          occurredOn: w.last, description: `AI usage — ${w.label}, ${w.month}`, amount: amount.toFixed(2), currency: 'USD', fxRate: '1',
+          occurredOn: w.last, description: `AI usage — ${w.label}`, amount: amount.toFixed(2), currency: 'USD', fxRate: '1',
           ...cat(w.label), vendorName: w.label, status: 'paid', accountId: w.label === OPENROUTER ? openRouter?.id ?? null : null,
-          notes: 'Calculated from METRA AI usage (provider cost). Updated automatically while the month runs.',
+          notes: 'Calculated from METRA AI usage (provider cost) for this day. Updated automatically while the day runs.',
         }, ctx);
         await insertAudited(tx, expenses, { ...values, organizationId: org, source: 'metra_ai_api', externalId, createdBy: null }, ctx, 'expense');
         stats.created++;

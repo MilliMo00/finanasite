@@ -77,8 +77,7 @@ export default async function accountRoutes(app: FastifyInstance, { db }: { db: 
   /**
    * "This account has X now": the balance is set to X as of today. Stored as the opening balance
    * dated today (X − anything already recorded today or later), so later movements keep counting.
-   * Earlier records stay as they are. OpenRouter uses its own rule (start of the month: its AI usage
-   * is one expense per month).
+   * Earlier records stay as they are. OpenRouter keeps its own rule (from the start of the month).
    */
   app.post('/accounts/:id/reconcile', write, async (req) => {
     const { id } = idParam.parse(req.params);
