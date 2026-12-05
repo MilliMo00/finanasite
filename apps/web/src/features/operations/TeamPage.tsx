@@ -93,9 +93,10 @@ function PayDialog({ person, onOpenChange }: { person: Employee | null; onOpenCh
         <Field label={t('Type')} error={errors.payType}>{(p) => <Select {...p} {...f.bind('payType')}>{PAY_TYPES.map((tt) => <option key={tt} value={tt}>{enumLabel(tt)}</option>)}</Select>}</Field>
         <Field label={t('Date')} required error={errors.occurredOn}>{(p) => <Input {...p} type="date" {...f.bind('occurredOn')} />}</Field>
         <Field label={t('Amount')} required error={errors.amount}>{(p) => <Input {...p} inputMode="decimal" {...f.bind('amount')} />}</Field>
-        <CurrencyField ref_={ref_} value={v.currency} onChange={(c) => f.setValues({ ...v, currency: c, accountId: '' })} error={errors.currency} />
+        <CurrencyField ref_={ref_} value={v.currency} onChange={(c) => f.setValues({ ...v, currency: c, fxRate: '', accountId: (ref_?.accounts ?? []).find((a) => a.id === v.accountId)?.currency === c ? v.accountId : '' })} error={errors.currency} />
+        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId} label={t('Paid from account')}
+          onCurrency={(currency, accountId) => f.setValues({ ...v, currency, accountId, fxRate: '' })} />
         <FxField currency={v.currency} amount={v.amount} value={v.fxRate} onChange={(x) => f.set('fxRate', x)} error={errors.fxRate} />
-        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId} label={t('Paid from account')} />
         <PaymentMethodField value={v.paymentMethod} onChange={(x) => f.set('paymentMethod', x)} error={errors.paymentMethod} />
         <Field label={t('Description')} className="sm:col-span-2" error={errors.description} hint={t('Defaults to e.g. “Salary — Name”')}>{(p) => <Input {...p} {...f.bind('description')} />}</Field>
         <button type="submit" hidden />
@@ -106,7 +107,7 @@ function PayDialog({ person, onOpenChange }: { person: Employee | null; onOpenCh
 
 export function TeamPage() {
   const canWrite = useMe().data?.organization.role !== 'viewer';
-  const [period, setPeriod] = useState<PeriodValue>({ preset: '30d' });
+  const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
   const q = useTeam(periodRange(period));
   const [editing, setEditing] = useState<Employee | null>(null);
   const [open, setOpen] = useState(false);

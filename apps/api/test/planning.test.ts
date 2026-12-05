@@ -68,6 +68,21 @@ describe('recurring expenses', () => {
     expect(await profit()).toBe(before);
   });
 
+  it('paid from a USDT wallet: the expense is in USDT and the wallet balance goes down', async () => {
+    await c.post('/api/exchange-rates', { baseCode: 'USDT', rateDate: addDays(today, -60), rate: '0.999' });
+    const w = await c.post('/api/accounts', { name: 'Wallet', type: 'crypto_wallet', currency: 'USDT', openingBalance: '500', openingBalanceDate: addDays(today, -60) });
+    expect(w.statusCode).toBe(201);
+    const [o] = (await c.get(`/api/recurring/occurrences?recurringId=${ids.rec}&status=expected`)).json();
+    // Another currency needs the amount in that currency.
+    expect((await c.post(`/api/recurring/occurrences/${o.id}/pay`, { currency: 'USDT', accountId: w.json().id })).statusCode).toBe(400);
+    const paid = await c.post(`/api/recurring/occurrences/${o.id}/pay`, { currency: 'USDT', amount: '100', accountId: w.json().id, occurredOn: today });
+    expect(paid.statusCode).toBe(201);
+    expect((await c.get(`/api/expenses/${paid.json().id}`)).json()).toMatchObject({ currency: 'USDT', amountUsd: '99.9000', accountId: w.json().id });
+    const acc = (await c.get('/api/accounts')).json().find((a: any) => a.id === w.json().id);
+    expect(Number(acc.balance)).toBe(400);
+    expect((await req('DELETE', `/api/expenses/${paid.json().id}`)).statusCode).toBe(200);
+  });
+
   it('skip, pause and resume', async () => {
     const [o] = (await c.get(`/api/recurring/occurrences?recurringId=${ids.rec}&status=expected`)).json();
     expect((await c.post(`/api/recurring/occurrences/${o.id}/skip`)).json().status).toBe('skipped');

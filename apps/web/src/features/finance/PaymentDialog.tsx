@@ -101,10 +101,10 @@ export function PaymentDialog({ open, onOpenChange, payment }: { open: boolean; 
             </div>
           )}
         </div>
-        <SimpleSelect label={t('Product')} value={v.productId} onChange={(x) => f.set('productId', x)} options={ref_?.products ?? []} error={errors.productId} />
         <SimpleSelect label={t('Revenue category')} value={v.categoryId} onChange={(x) => f.set('categoryId', x)} options={incomeCats} error={errors.categoryId} />
         <PaymentMethodField value={v.paymentMethod} onChange={(x) => f.set('paymentMethod', x)} error={errors.paymentMethod} />
-        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId} />
+        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId} label={t('Received into account')}
+          onCurrency={(currency, accountId) => f.setValues({ ...v, currency, accountId, fxRate: '' })} />
         <Field label={t('Description')} className="sm:col-span-2" error={errors.description}>{(p) => <Input {...p} {...f.bind('description')} />}</Field>
         <Field label={t('Transaction reference')} error={errors.transactionReference} tip={t('Invoice number, bank reference or transaction hash.')}>
           {(p) => <Input {...p} {...f.bind('transactionReference')} />}

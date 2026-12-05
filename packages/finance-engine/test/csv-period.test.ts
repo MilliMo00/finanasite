@@ -34,6 +34,12 @@ describe('period', () => {
   });
   it('computes the previous period of equal length', () => {
     expect(previousPeriod({ from: '2025-03-04', to: '2025-03-10' })).toEqual({ from: '2025-02-25', to: '2025-03-03' });
+    // "This month" compares with the same days of last month; a whole month with the whole month before.
+    expect(resolvePeriod('month', '2025-03-10')).toEqual({ from: '2025-03-01', to: '2025-03-10' });
+    expect(previousPeriod({ from: '2025-03-01', to: '2025-03-10' })).toEqual({ from: '2025-02-01', to: '2025-02-10' });
+    expect(previousPeriod({ from: '2025-03-01', to: '2025-03-31' })).toEqual({ from: '2025-02-01', to: '2025-02-28' });
+    expect(previousPeriod({ from: '2025-02-01', to: '2025-02-28' })).toEqual({ from: '2025-01-01', to: '2025-01-31' });
+    expect(previousPeriod({ from: '2025-03-01', to: '2025-03-30' })).toEqual({ from: '2025-02-01', to: '2025-02-28' });
   });
   it('builds month buckets', () => {
     expect(bucketKeys({ from: '2025-01-15', to: '2025-03-02' }, 'month')).toEqual(['2025-01-01', '2025-02-01', '2025-03-01']);

@@ -35,7 +35,7 @@ export function MetraPage() {
 }
 
 function MetraRawData() {
-  const [period, setPeriod] = useState<PeriodValue>({ preset: '30d' });
+  const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
   const r = periodRange(period);
   const qs = r.from && r.to ? `?from=${r.from}&to=${addDay(r.to)}` : '';
   const q = useQuery({ queryKey: ['metra', qs], queryFn: () => api.get<MetraData>(`/metra${qs}`) });

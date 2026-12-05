@@ -37,17 +37,27 @@ export function FxField({ currency, amount, value, onChange, error }: { currency
   );
 }
 
-export function AccountField({ ref_, value, onChange, error, currency, label = 'Account' }: {
+export function AccountField({ ref_, value, onChange, error, currency, label = 'Account', onCurrency }: {
   ref_: Reference | undefined; value: string; onChange: (v: string) => void; error?: string[]; currency?: string; label?: string;
+  /** When given, every account can be picked: choosing one in another currency switches the amount to that currency. */
+  onCurrency?: (currency: string, accountId: string) => void;
 }) {
   const accounts = (ref_?.accounts ?? []).filter((a) => a.isActive || a.id === value);
+  const pick = (id: string) => {
+    const a = accounts.find((x) => x.id === id);
+    if (a && onCurrency && currency && a.currency !== currency) onCurrency(a.currency, id);
+    else onChange(id);
+  };
   return (
-    <Field label={label} error={error} tip={t('Where the money went in or out. Used to compute account balances. The account currency must match.')}>
+    <Field label={label} error={error}
+      tip={onCurrency
+        ? t('Where the money went in or out. Used to compute account balances. If the account holds another currency (e.g. USDT), the amount is entered in that currency.')
+        : t('Where the money went in or out. Used to compute account balances. The account currency must match.')}>
       {(p) => (
-        <Select {...p} value={value} onChange={(e) => onChange(e.target.value)}>
+        <Select {...p} value={value} onChange={(e) => pick(e.target.value)}>
           <option value="">{t('— Not linked —')}</option>
           {accounts.map((a) => (
-            <option key={a.id} value={a.id} disabled={!!currency && a.currency !== currency}>
+            <option key={a.id} value={a.id} disabled={!onCurrency && !!currency && a.currency !== currency}>
               {a.name} ({a.currency})
             </option>
           ))}

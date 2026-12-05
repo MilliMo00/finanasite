@@ -82,7 +82,7 @@ function kpiDetails(o: Overview) {
         ...cats,
         { label: t('Net profit'), value: formatMoney(k.netProfit.value), op: '=', tone: k.netProfit.value < 0 ? 'negative' : 'positive' },
       ]} note={monthly
-        ? t('Salaries and servers are paid once a month. In a short period (7 days) profit depends on whether such a payment fell into these days, so it can look much worse or better than the month. For a fair picture use 30 days or the monthly table.')
+        ? t('Salaries and servers are paid once a month. In a short period (7 days) profit depends on whether such a payment fell into these days, so it can look much worse or better than the month. For a fair picture use This month or the monthly table.')
         : t('Revenue minus every paid expense dated {0}.', { 0: period })} />
       {topList}
     </>,
@@ -121,7 +121,7 @@ const metricValue = (m: Metric, fmt: (n: number) => string) => (m.status === 'ok
 export function OverviewPage() {
   const { data: me } = useMe();
   const canWrite = me?.organization.role !== 'viewer';
-  const [period, setPeriod] = useState<PeriodValue>({ preset: '30d' });
+  const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
   const customReady = period.preset !== 'custom' || (period.from && period.to);
   const q = useQuery({
     queryKey: ['overview', period],

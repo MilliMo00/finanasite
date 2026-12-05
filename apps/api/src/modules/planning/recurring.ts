@@ -232,7 +232,7 @@ export default async function recurringRoutes(app: FastifyInstance, { db }: { db
       const r = await getOr404<Recurring>(tx, recurringExpenses, occ.recurringExpenseId, org, 'Recurring expense');
       const values = await buildExpense(tx, org, {
         occurredOn: input.occurredOn ?? (occ.dueOn <= today ? occ.dueOn : today),
-        description: r.name, amount: input.amount ?? occ.amount, currency: occ.currency, fxRate: input.fxRate ?? null,
+        description: r.name, amount: paidAmount(input, occ), currency: input.currency ?? occ.currency, fxRate: input.fxRate ?? null,
         categoryId: r.categoryId, subcategoryId: r.subcategoryId, departmentId: r.departmentId, vendorId: r.vendorId,
         paymentMethod: input.paymentMethod ?? r.paymentMethod, accountId: input.accountId ?? null,
         receiptAttachmentId: input.receiptAttachmentId ?? null, notes: input.notes ?? null, status: 'paid',
@@ -270,6 +270,15 @@ export default async function recurringRoutes(app: FastifyInstance, { db }: { db
       return row;
     });
   });
+}
+
+/** The amount of a confirmed payment: the planned amount unless changed; paid in another currency it must be entered. */
+export function paidAmount(input: { amount?: string; currency?: string }, planned: { amount: string; currency: string }): string {
+  if (input.amount) return input.amount;
+  if (input.currency && input.currency !== planned.currency) {
+    throw badRequest(`Enter the amount paid in ${input.currency}`, { amount: [`Enter the amount in ${input.currency}`] });
+  }
+  return planned.amount;
 }
 
 /** Monthly USD totals of scheduled recurring costs between two dates (for forecasts). */

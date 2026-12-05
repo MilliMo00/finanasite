@@ -18,7 +18,7 @@ import { t, enumLabel } from '@/lib/i18n';
 export function ProductsPage() {
   const { data: me } = useMe();
   const canWrite = me?.organization.role !== 'viewer';
-  const [period, setPeriod] = useState<PeriodValue>({ preset: '12m' });
+  const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
   const list = useProducts(periodRange(period));
   const [editing, setEditing] = useState<ProductRow | null>(null);
   const [formOpen, setFormOpen] = useState(false);

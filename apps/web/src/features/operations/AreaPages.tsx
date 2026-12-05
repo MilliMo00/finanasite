@@ -19,7 +19,7 @@ import { OpenRouterCard } from '@/features/metra/OpenRouterCard';
 import { t } from '@/lib/i18n';
 
 function usePeriod() {
-  const [period, setPeriod] = useState<PeriodValue>({ preset: '30d' });
+  const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
   return { period, setPeriod, range: periodRange(period) };
 }
 const useCanWrite = () => useMe().data?.organization.role !== 'viewer';

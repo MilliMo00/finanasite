@@ -33,6 +33,8 @@ export type RecurringInput = z.input<typeof recurringInputSchema>;
 export const confirmPaymentSchema = z.object({
   occurredOn: isoDate.optional(),
   amount: amount.optional(),
+  /** Paid in another currency than planned (e.g. from a USDT wallet): then the amount is required, in that currency. */
+  currency: currencyCode.optional(),
   fxRate: positiveDecimalString.optional().nullable(),
   accountId: optUuid,
   paymentMethod: z.enum(PAYMENT_METHODS).optional().nullable(),

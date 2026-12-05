@@ -15,7 +15,7 @@ import { badRequest, conflict } from '../../lib/errors';
 import type { AuditContext } from '../../lib/audit';
 import { buildExpense } from '../finance/expenses';
 import { findOrCreateVendor } from '../reference/routes';
-import { ensureOccurrences, OCCURRENCE_HORIZON_DAYS } from './recurring';
+import { ensureOccurrences, OCCURRENCE_HORIZON_DAYS, paidAmount } from './recurring';
 
 type Planned = typeof plannedExpenses.$inferSelect;
 const idParam = z.object({ id: z.string().uuid() });
@@ -130,7 +130,7 @@ export default async function plannedRoutes(app: FastifyInstance, { db }: { db: 
       if (p.status === 'paid' || p.status === 'cancelled') throw conflict(`This expense is ${p.status}`);
       const values = await buildExpense(tx, org, {
         occurredOn: input.occurredOn ?? (p.dueOn <= today ? p.dueOn : today), description: p.description,
-        amount: input.amount ?? p.amount, currency: p.currency, fxRate: input.fxRate ?? null,
+        amount: paidAmount(input, p), currency: input.currency ?? p.currency, fxRate: input.fxRate ?? null,
         categoryId: p.categoryId, subcategoryId: p.subcategoryId, departmentId: p.departmentId, vendorId: p.vendorId,
         campaignId: p.campaignId, contentProjectId: p.contentProjectId, paymentMethod: input.paymentMethod ?? null,
         accountId: input.accountId ?? null, receiptAttachmentId: input.receiptAttachmentId ?? null, notes: input.notes ?? p.notes, status: 'paid',

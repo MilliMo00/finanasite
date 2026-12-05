@@ -48,6 +48,8 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
   });
   const errors = fieldErrors(save.error);
   const v = f.values;
+  /** Keep the chosen account only while it holds the chosen currency. */
+  const keepAccount = (c: string) => ((ref_?.accounts ?? []).find((a) => a.id === v.accountId)?.currency === c ? v.accountId : '');
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -83,7 +85,9 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
           {(p) => <Select {...p} {...f.bind('status')}>{EXPENSE_STATUSES.map((s) => <option key={s} value={s}>{enumLabel(s)}</option>)}</Select>}
         </Field>
         <Field label={t('Amount')} required error={errors.amount}>{(p) => <Input {...p} inputMode="decimal" placeholder="0.00" {...f.bind('amount')} />}</Field>
-        <CurrencyField ref_={ref_} value={v.currency} onChange={(c) => f.setValues({ ...v, currency: c, accountId: '' })} error={errors.currency} />
+        <CurrencyField ref_={ref_} value={v.currency} onChange={(c) => f.setValues({ ...v, currency: c, fxRate: '', accountId: keepAccount(c) })} error={errors.currency} />
+        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId} label={t('Paid from account')}
+          onCurrency={(currency, accountId) => f.setValues({ ...v, currency, accountId, fxRate: '' })} />
         <FxField currency={v.currency} amount={v.amount} value={v.fxRate} onChange={(x) => f.set('fxRate', x)} error={errors.fxRate} />
         <Field label={t('Type')} tip={t('Use \'Vendor refund\' when a supplier gives money back; it reduces expenses.')}>
           {(p) => <Select {...p} {...f.bind('kind')}><option value="payment">{t('Expense')}</option><option value="refund">{t('Vendor refund')}</option></Select>}
@@ -108,11 +112,7 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
           </Field>
         )}
         <PaymentMethodField value={v.paymentMethod} onChange={(x) => f.set('paymentMethod', x)} error={errors.paymentMethod} />
-        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId} label={t('Paid from account')} />
         <Field label={t('Responsible person')} error={errors.responsiblePerson}>{(p) => <Input {...p} {...f.bind('responsiblePerson')} />}</Field>
-        <SimpleSelect label={t('Product')} value={v.productId} onChange={(x) => f.set('productId', x)} error={errors.productId}
-          options={(ref_?.products ?? []).filter((p) => p.status === 'active' || p.id === v.productId)} placeholder={t('— Shared cost —')}
-          tip={t('Link a cost that belongs to one product (e.g. its bot hosting) to see that product\'s profitability.')} />
         {!!ref_?.campaigns.length && <SimpleSelect label={t('Marketing campaign')} value={v.campaignId} onChange={(x) => f.set('campaignId', x)} options={ref_.campaigns} />}
         {!!ref_?.contentProjects.length && <SimpleSelect label={t('Content project')} value={v.contentProjectId} onChange={(x) => f.set('contentProjectId', x)} options={ref_.contentProjects} />}
         {!!ref_?.employees.length && <SimpleSelect label={t('Team member paid')} value={v.employeeId} onChange={(x) => f.set('employeeId', x)} options={ref_.employees} />}

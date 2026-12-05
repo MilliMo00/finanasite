@@ -20,7 +20,7 @@ export function IncomePage() {
   const { data: me } = useMe();
   const canWrite = me?.organization.role !== 'viewer';
   const { data: ref_ } = useReference();
-  const [period, setPeriod] = useState<PeriodValue>({ preset: '30d' });
+  const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [q, setQ] = useState('');
