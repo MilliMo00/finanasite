@@ -166,6 +166,16 @@ export async function buildOverview(db: Db, org: string, period: Period, today: 
       order by e.occurred_on desc, e.created_at desc limit 8)
     order by date desc, created_at desc limit 8`);
 
+  // ---- What makes up the period's numbers (shown when a KPI card is opened) -----------------
+  const topExpenses = await db.execute<Row>(sql`
+    select e.occurred_on::text as date, e.description, coalesce(c.name, 'Uncategorized') as category, (${signedExpenseUsd})::text as usd
+      from expenses e left join categories c on c.id = e.category_id
+     where e.organization_id = ${org} and ${expenseRowCond} and e.occurred_on between ${period.from} and ${period.to}
+     order by abs(e.amount_usd) desc limit 8`);
+  const [payStats] = await db.execute<Row>(sql`
+    select count(*) filter (where p.kind = 'payment')::text as n, coalesce(max(p.amount_usd) filter (where p.kind = 'payment'), 0)::text as max
+      from payments p where p.organization_id = ${org} and ${revenueRowCond} and p.occurred_on between ${period.from} and ${period.to}`);
+
   // ---- Alerts (shared with /api/alerts) ------------------------------------------------------
   const alerts = await buildAlerts(db, org, today);
 
@@ -175,9 +185,9 @@ export async function buildOverview(db: Db, org: string, period: Period, today: 
     period, previousPeriod: prev, bucket, today,
     hasAnyTransactions,
     kpis: {
-      revenue: { value: round(revenue), change: changePercent(revenue, prevRevenue), refunds: round(num(rev!.refunds)) },
-      expenses: { value: round(costs), change: changePercent(costs, prevCosts), paymentFees: round(num(rev!.fees)) },
-      netProfit: { value: round(profit), change: changePercent(profit, prevProfit) },
+      revenue: { value: round(revenue), change: changePercent(revenue, prevRevenue), refunds: round(num(rev!.refunds)), payments: num(payStats!.n), largest: round(num(payStats!.max)), previous: round(prevRevenue) },
+      expenses: { value: round(costs), change: changePercent(costs, prevCosts), paymentFees: round(num(rev!.fees)), previous: round(prevCosts) },
+      netProfit: { value: round(profit), change: changePercent(profit, prevProfit), previous: round(prevProfit) },
       profitMargin: margin,
       mrr,
       arr: mrr.status === 'ok' ? ok(round(mrr.value * 12)) : mrr,
@@ -189,6 +199,9 @@ export async function buildOverview(db: Db, org: string, period: Period, today: 
     revenueByProduct: byProduct.map((r) => ({ name: r.name!, value: round(num(r.value)) })),
     expensesByCategory,
     customerGrowth,
+    previousPeriodRange: prev,
+    topExpenses: topExpenses.map((r) => ({ date: r.date!, description: r.description!, category: r.category!, amountUsd: round(num(r.usd)) })),
+    cashAccounts: active.map((a) => ({ name: a.name, currency: a.currency, balance: a.balance, balanceUsd: a.balanceUsd === null ? null : round(num(a.balanceUsd)) })),
     recentTransactions: recent.map((r) => ({ type: r.type!, id: r.id!, date: r.date!, description: r.description!, amountUsd: num(r.amount_usd), status: r.status! })),
     upcoming: upcoming.slice(0, 12),
     alerts,

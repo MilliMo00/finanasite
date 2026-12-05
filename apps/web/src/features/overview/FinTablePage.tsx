@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { ChevronRight, Download } from 'lucide-react';
 import { Alert, Button, Card, PageHeader, PageLoader } from '@/components/ui';
 import { axisDate } from '@/components/charts/TrendCharts';
 import { api } from '@/lib/api';
@@ -10,15 +11,16 @@ import { t } from '@/lib/i18n';
 type Spend = Record<'channels' | 'posts' | 'crmNumbers' | 'bots' | 'crmAi' | 'boosts', string>;
 interface Month {
   month: string; partial: boolean;
-  revenue: string; fees: string; netIn: string; salaries: string; openrouter: string; aiPosts: string; marketing: string; servers: string; other: string;
+  revenue: string; fees: string; netIn: string; ai: string; openrouter: string; google: string; aiOther: string; salaries: string; marketing: string; tech: string; other: string; tests: string; withdrawn: string;
   costs: string; gross: string; net: string; cumulative: string; grossMarginPct: string | null; netMarginPct: string | null;
   spending: Spend; payers: number; newUsers: number; returned: number; left: number | null; arpu: string | null;
   crmUsersPerDay: number; contentUsersPerDay: number;
   crmAiPaid: string; crmAiCost: string; crmAiEarned: string; crmAiMarkup: string | null;
 }
-type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'salaries' | 'openrouter' | 'aiPosts' | 'marketing' | 'servers' | 'other' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned';
+type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'withdrawn';
 interface FinTable {
   months: Month[];
+  balances?: Array<{ key: string; name: string; values: Array<string | null> }>;
   totals: (Record<MoneyKey, string> & { spending: Spend; users: number; grossMarginPct: string | null; netMarginPct: string | null; crmAiMarkup: string | null; arpu: string | null }) | null;
 }
 
@@ -29,7 +31,7 @@ const fmtMonth = axisDate('month');
 const N = (v: string | number | null | undefined) => Number(v ?? 0);
 const sumN = (ms: Month[], f: (m: Month) => number | null) => ms.reduce((s, m) => s + (f(m) ?? 0), 0);
 
-const SECTIONS: Array<{ title: string; rows: Row[] }> = [
+const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
   {
     title: t('Money in'),
     rows: [
@@ -41,12 +43,15 @@ const SECTIONS: Array<{ title: string; rows: Row[] }> = [
   {
     title: t('Costs'),
     rows: [
+      { label: t('AI'), hint: t('OpenRouter, Google Cloud and other AI'), kind: 'cost', get: (m) => m.ai, total: (tt) => tt.ai },
+      { label: 'OpenRouter', kind: 'cost', style: 'sub', get: (m) => m.openrouter, total: (tt) => tt.openrouter, hideIfZero: true },
+      { label: 'Google Cloud', kind: 'cost', style: 'sub', get: (m) => m.google, total: (tt) => tt.google, hideIfZero: true },
+      { label: t('Other AI (xAI, Perplexity)'), kind: 'cost', style: 'sub', get: (m) => m.aiOther, total: (tt) => tt.aiOther, hideIfZero: true },
       { label: t('Salaries'), kind: 'cost', get: (m) => m.salaries, total: (tt) => tt.salaries },
-      { label: t('OpenRouter (AI in CRM)'), kind: 'cost', get: (m) => m.openrouter, total: (tt) => tt.openrouter },
-      { label: t('AI for posts (xAI, Gemini, Perplexity)'), kind: 'cost', get: (m) => m.aiPosts, total: (tt) => tt.aiPosts },
       { label: t('Marketing'), kind: 'cost', get: (m) => m.marketing, total: (tt) => tt.marketing },
-      { label: t('Servers'), kind: 'cost', get: (m) => m.servers, total: (tt) => tt.servers },
-      { label: t('Other'), kind: 'cost', get: (m) => m.other, total: (tt) => tt.other, hideIfZero: true },
+      { label: t('Tech (servers)'), kind: 'cost', get: (m) => m.tech, total: (tt) => tt.tech },
+      { label: t('Other'), kind: 'cost', get: (m) => m.other, total: (tt) => tt.other },
+      { label: t('Tests'), kind: 'cost', get: (m) => m.tests, total: (tt) => tt.tests },
       { label: t('Total costs'), kind: 'cost', style: 'total', get: (m) => m.costs, total: (tt) => tt.costs },
     ],
   },
@@ -61,7 +66,14 @@ const SECTIONS: Array<{ title: string; rows: Row[] }> = [
     ],
   },
   {
+    title: t('Withdrawals'),
+    rows: [
+      { label: t('Withdrawn from TriBit'), hint: t('Moved to your wallet (transfers from TriBit)'), kind: 'money', get: (m) => m.withdrawn, total: (tt) => tt.withdrawn },
+    ],
+  },
+  {
     title: t('Users'),
+    collapsed: true,
     rows: [
       { label: t('Paying users'), hint: t('Topped up in the month'), kind: 'count', get: (m) => m.payers, total: (tt) => tt.users },
       { label: t('New users'), kind: 'count', style: 'sub', get: (m) => m.newUsers, total: (_, ms) => sumN(ms, (m) => m.newUsers) },
@@ -74,6 +86,7 @@ const SECTIONS: Array<{ title: string; rows: Row[] }> = [
   },
   {
     title: t('What customers spend their balance on'),
+    collapsed: true,
     rows: [
       { label: t('AI in CRM funnels'), kind: 'money', get: (m) => m.spending.crmAi, total: (tt) => tt.spending.crmAi },
       { label: t('CRM: Telegram numbers ($45/mo)'), kind: 'money', get: (m) => m.spending.crmNumbers, total: (tt) => tt.spending.crmNumbers },
@@ -85,6 +98,7 @@ const SECTIONS: Array<{ title: string; rows: Row[] }> = [
   },
   {
     title: t('AI in CRM: markup'),
+    collapsed: true,
     rows: [
       { label: t('Customers paid for AI'), kind: 'money', get: (m) => m.crmAiPaid, total: (tt) => tt.crmAiPaid },
       { label: t('OpenRouter cost'), kind: 'cost', get: (m) => m.crmAiCost, total: (tt) => tt.crmAiCost },
@@ -110,10 +124,26 @@ function fmt(kind: Kind, v: string | number | null): string {
 const tone = (kind: Kind, v: string | number | null) =>
   (kind === 'signed' || kind === 'pct') && v !== null ? (N(v) < 0 ? 'text-negative' : N(v) > 0 ? 'text-positive' : '') : kind === 'cost' ? 'text-ink-muted' : '';
 
+/** The fixed sections plus "Balances at the end of the month", one row per account (TriBit summed). */
+function sectionsOf(d: FinTable) {
+  const out = [...SECTIONS];
+  const at = out.findIndex((x) => x.title === t('Withdrawals'));
+  if (d.balances?.length) {
+    out.splice(at + 1, 0, {
+      title: t('Balances at the end of the month'),
+      rows: d.balances.map((b) => ({
+        label: b.name, kind: 'money' as Kind, get: (m: Month) => b.values[d.months.indexOf(m)] ?? null,
+        total: () => b.values.at(-1) ?? null,
+      })),
+    });
+  }
+  return out;
+}
+
 function toCsv(d: FinTable) {
   const esc = (s: string) => (/[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const lines = [[t('Row'), ...d.months.map((m) => m.month), t('Total')].join(';')];
-  for (const s of SECTIONS) {
+  for (const s of sectionsOf(d)) {
     lines.push(esc(s.title));
     for (const r of s.rows) {
       const raw = (v: string | number | null) => (v === null || v === undefined ? '' : String(v).replace('.', ','));
@@ -132,10 +162,12 @@ function toCsv(d: FinTable) {
 export function FinTablePage() {
   const q = useQuery({ queryKey: ['overview', 'fintable'], queryFn: () => api.get<FinTable>('/overview/fintable') });
   const d = q.data;
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTIONS.map((x) => [x.title, !x.collapsed])));
+  const isOpen = (title: string) => open[title] ?? true;
   return (
     <>
       <PageHeader title={t('Financial table')}
-        description={t('Month by month since the start: money in, the four costs (salaries, OpenRouter and AI, marketing, servers), profit, users and the AI markup. Everything is calculated from your records; nothing to fill in by hand except salaries, marketing and servers.')}
+        description={t('Month by month: money in, costs by category, profit, withdrawals from TriBit and where the money is. Click a section title to open or close it.')}
         actions={d?.totals ? <Button variant="secondary" size="sm" onClick={() => toCsv(d)}><Download className="size-4" />{t('Download for Excel')}</Button> : undefined} />
       {q.isPending ? <PageLoader /> : q.isError || !d ? <Alert>{t('Could not load the financial table.')}</Alert> : !d.totals ? (
         <Alert tone="info">{t('No records yet.')}</Alert>
@@ -154,12 +186,17 @@ export function FinTablePage() {
                   <th className="whitespace-nowrap border-l border-border px-4 py-2.5 text-right font-semibold text-ink">{t('Total')}</th>
                 </tr>
               </thead>
-              {SECTIONS.map((s) => (
+              {sectionsOf(d).map((s) => (
                 <tbody key={s.title}>
                   <tr>
-                    <td colSpan={d.months.length + 2} className="sticky left-0 bg-surface px-4 pb-1.5 pt-5 text-[12px] font-semibold uppercase tracking-wider text-brand-700">{s.title}</td>
+                    <td colSpan={d.months.length + 2} className="sticky left-0 bg-surface px-2 pb-1.5 pt-4">
+                      <button type="button" onClick={() => setOpen((o) => ({ ...o, [s.title]: !isOpen(s.title) }))} aria-expanded={isOpen(s.title)}
+                        className="flex items-center gap-1 rounded px-2 text-[12px] font-semibold uppercase tracking-wider text-brand-700 hover:text-brand-800">
+                        <ChevronRight className={cn('size-3.5 transition-transform', isOpen(s.title) && 'rotate-90')} strokeWidth={2.4} />{s.title}
+                      </button>
+                    </td>
                   </tr>
-                  {s.rows.filter((r) => !r.hideIfZero || (r.total && N(r.total(d.totals!, d.months)) !== 0)).map((r) => {
+                  {isOpen(s.title) && s.rows.filter((r) => !r.hideIfZero || (r.total && N(r.total(d.totals!, d.months)) !== 0)).map((r) => {
                     const total = r.total ? r.total(d.totals!, d.months) : null;
                     return (
                       <tr key={r.label} className={cn('border-b border-border/60 hover:bg-surface-muted/40', r.style === 'total' && 'font-semibold')}>

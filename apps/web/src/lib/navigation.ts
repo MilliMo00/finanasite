@@ -12,6 +12,8 @@ export interface ModuleDef {
   description: string;
   /** Delivery phase (for modules still being built). */
   phase: number;
+  /** Not in the menu (still reachable by its address). */
+  hidden?: boolean;
 }
 
 export interface NavGroup {
@@ -61,10 +63,10 @@ export const NAV: NavGroup[] = [
     label: t('More'),
     collapsible: true,
     items: [
-      { path: '/infrastructure', label: t('Infrastructure'), icon: Server, phase: 5, description: t('Servers, hosting, domains, APIs and other technical costs.') },
+      { path: '/infrastructure', label: t('Tech'), icon: Server, phase: 5, description: t('Servers, hosting, domains, APIs and other technical costs.') },
       { path: '/saas', label: t('SaaS Analytics'), icon: BarChart3, phase: 4, description: t('MRR, churn, LTV, CAC and other subscription metrics — explained simply.') },
-      { path: '/customers', label: t('Customers'), icon: Contact, phase: 4, description: t('Paying customers, their subscriptions, payment history and lifetime revenue.') },
-      { path: '/products', label: t('Products'), icon: Boxes, phase: 4, description: t('Revenue, customers and profitability per product.') },
+      { path: '/customers', label: t('Customers'), icon: Contact, phase: 4, hidden: true, description: t('Paying customers, their subscriptions, payment history and lifetime revenue.') },
+      { path: '/products', label: t('Products'), icon: Boxes, phase: 4, hidden: true, description: t('Revenue, customers and profitability per product.') },
       { path: '/planned', label: t('Planned Expenses'), icon: CalendarClock, phase: 3, description: t('Future costs you expect to pay. They never affect actual profit until paid.') },
       { path: '/budgets', label: t('Budgets'), icon: PiggyBank, phase: 3, description: t('Monthly spending limits per department compared with actual spending.') },
       { path: '/marketing', label: t('Marketing'), icon: Megaphone, phase: 5, description: t('Campaigns, ad spend, acquired customers and return on investment.') },

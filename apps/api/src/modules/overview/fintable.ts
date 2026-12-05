@@ -2,30 +2,34 @@ import { sql } from 'drizzle-orm';
 import { Decimal } from '@metra/finance-engine';
 import type { DbOrTx } from '../../db/client';
 import { monthList } from '../reports/statements';
-import { expenseRowCond, feeUsd, revenueRowCond, signedExpenseUsd, signedRevenueUsd } from '../finance/ledger';
+import { accountFlowsSql, expenseRowCond, feeUsd, revenueRowCond, signedExpenseUsd, signedRevenueUsd } from '../finance/ledger';
+import { latestRates } from '../../lib/fx';
 
 /**
  * METRA's financial table: one column per month since the first record, the rows a prepaid
  * AI SaaS needs and nothing else.
  *
  *   money in   top-ups (TriBit) − TriBit fees = net money in
- *   costs      salaries · OpenRouter (CRM AI) · AI for posts · marketing · servers (· other, if any)
+ *   costs      AI (OpenRouter · Google Cloud · other AI) · salaries · marketing · tech (servers) · other · tests
  *   profit     gross (net in − AI) · net · running total
  *   customers spend on   channels · posts · CRM numbers · bots · AI in CRM · boosts  (METRA balance spending)
  *   users      paying · new · came back · left · ARPU · CRM / Content users per day
  *   AI markup  what customers paid for CRM AI ÷ what OpenRouter charged
+ *   where the money is   withdrawn from TriBit · balance of every account at the end of each month (USD, latest rates)
  *
  * Every number comes from records: payments (TriBit), expenses, and METRA's export.
  */
 const GROUP_SQL = sql.raw(`case
   when lower(s.name) = 'banking fees' then 'fees'
-  when lower(c.name) = 'ai' and (e.external_id like 'ai-usage:openrouter:%' or lower(v.name) = 'openrouter') then 'openrouter'
-  when lower(c.name) = 'ai' then 'aiPosts'
+  when lower(c.name) = 'ai' and (lower(s.name) = 'openrouter' or e.external_id like 'ai-usage:openrouter:%' or lower(v.name) = 'openrouter') then 'openrouter'
+  when lower(c.name) = 'ai' and (lower(s.name) = 'google cloud' or lower(v.name) in ('google gemini', 'google cloud')) then 'google'
+  when lower(c.name) = 'ai' then 'aiOther'
   when lower(c.name) = 'team' or lower(d.name) = 'team' then 'salaries'
   when lower(c.name) = 'marketing' or lower(d.name) = 'marketing' then 'marketing'
-  when lower(c.name) in ('infrastructure', 'software') or lower(d.name) = 'infrastructure' then 'servers'
+  when lower(c.name) in ('infrastructure', 'software') or lower(d.name) = 'infrastructure' then 'tech'
+  when lower(c.name) = 'tests' then 'tests'
   else 'other' end`);
-type Group = 'fees' | 'openrouter' | 'aiPosts' | 'salaries' | 'marketing' | 'servers' | 'other';
+type Group = 'fees' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'tests' | 'other';
 
 const SPEND: Record<string, string[]> = {
   channels: ['channel_monthly', 'channel_daily'],
@@ -82,9 +86,10 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
     const g = (k: Group) => exp.filter((x) => x.m === m && x.g === k).reduce((s, x) => s.plus(x.v), D(0));
     const revenue = D(r?.revenue), fees = D(r?.fees).plus(g('fees'));
     const netIn = revenue.minus(fees);
-    const c = { salaries: g('salaries'), openrouter: g('openrouter'), aiPosts: g('aiPosts'), marketing: g('marketing'), servers: g('servers'), other: g('other') };
-    const costs = Object.values(c).reduce((s, v) => s.plus(v), D(0));
-    const gross = netIn.minus(c.openrouter).minus(c.aiPosts);
+    const ai = g('openrouter').plus(g('google')).plus(g('aiOther'));
+    const c = { ai, openrouter: g('openrouter'), google: g('google'), aiOther: g('aiOther'), salaries: g('salaries'), marketing: g('marketing'), tech: g('tech'), other: g('other'), tests: g('tests') };
+    const costs = ai.plus(c.salaries).plus(c.marketing).plus(c.tech).plus(c.other).plus(c.tests);
+    const gross = netIn.minus(ai);
     const net = netIn.minus(costs);
     cumulative = cumulative.plus(net);
 
@@ -121,13 +126,48 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
     };
   });
 
+  // ---- Where the money is: withdrawals from TriBit and month-end balances -----------------
+  const rates = await latestRates(db, org);
+  const usd = (amount: string | Decimal, currency: string) => { const r = rates.get(currency); return r ? D(amount).times(r) : null; };
+  const accounts = await db.execute<{ id: string; name: string; type: string; currency: string; institution: string | null; opening: string; opening_date: string | null }>(sql`
+    select id, name, type, currency, institution, opening_balance::text as opening, opening_balance_date::text as opening_date
+      from financial_accounts where organization_id = ${org} and deleted_at is null and is_active order by name`);
+  const isTriBit = (a: { institution: string | null; type: string }) => a.institution === 'TriBit' && a.type === 'payment_provider';
+  const tribitIds = new Set(accounts.filter(isTriBit).map((a) => a.id));
+  const flows = await db.execute<{ account_id: string; m: string; amt: string }>(sql`
+    with flows as (${accountFlowsSql(org)})
+    select f.account_id, to_char(f.occurred_on, 'YYYY-MM') as m, sum(f.amt)::text as amt
+      from flows f join financial_accounts a on a.id = f.account_id
+     where a.opening_balance_date is null or f.occurred_on >= a.opening_balance_date group by 1, 2`);
+  const transfers = await db.execute<{ m: string; from_id: string; to_id: string; received: string; to_currency: string }>(sql`
+    select to_char(t.occurred_on, 'YYYY-MM') as m, t.from_account_id as from_id, t.to_account_id as to_id, t.amount_received::text as received, a.currency as to_currency
+      from transfers t join financial_accounts a on a.id = t.to_account_id where t.organization_id = ${org} and t.deleted_at is null`);
+  const withdrawals = months.map((m) => transfers.filter((t) => t.m === m && tribitIds.has(t.from_id) && !tribitIds.has(t.to_id))
+    .reduce((s, t) => s.plus(usd(t.received, t.to_currency) ?? 0), D(0)));
+  const balanceAt = (a: (typeof accounts)[number], m: string) => {
+    if (a.opening_date && a.opening_date.slice(0, 7) > m) return null;
+    const native = flows.filter((f) => f.account_id === a.id && f.m <= m).reduce((s, f) => s.plus(f.amt), D(a.opening));
+    return usd(native, a.currency);
+  };
+  const tribit = accounts.filter(isTriBit);
+  const balanceRows = [
+    ...(tribit.length ? [{ key: 'tribit', name: 'TriBit', values: months.map((m) => {
+      const vs = tribit.map((a) => balanceAt(a, m));
+      return vs.every((v) => v === null) ? null : money(vs.reduce<Decimal>((s, v) => s.plus(v ?? 0), D(0)));
+    }) }] : []),
+    ...accounts.filter((a) => !isTriBit(a)).map((a) => ({ key: a.id, name: a.name, values: months.map((m) => { const v = balanceAt(a, m); return v === null ? null : money(v); }) })),
+  ];
+  rows.forEach((r, i) => { (r as typeof r & { withdrawn: string }).withdrawn = money(withdrawals[i]!); });
+
   const sum = (f: (r: (typeof rows)[number]) => string) => money(rows.reduce((s, r) => s.plus(f(r)), D(0)));
-  const moneyKeys = ['revenue', 'fees', 'netIn', 'salaries', 'openrouter', 'aiPosts', 'marketing', 'servers', 'other', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned'] as const;
+  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned'] as const;
   const totals = Object.fromEntries(moneyKeys.map((k) => [k, sum((r) => r[k])])) as Record<(typeof moneyKeys)[number], string>;
   const revenue = D(totals.revenue);
   return {
-    months: rows,
+    months: rows as Array<(typeof rows)[number] & { withdrawn: string }>,
+    balances: balanceRows,
     totals: {
+      withdrawn: money(withdrawals.reduce((s, v) => s.plus(v), D(0))),
       ...totals,
       spending: Object.fromEntries(Object.keys(SPEND).map((k) => [k, sum((r) => r.spending[k]!)])),
       users: firstMonth.size,

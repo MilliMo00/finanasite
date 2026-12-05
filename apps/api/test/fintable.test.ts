@@ -43,11 +43,36 @@ describe('Financial table (months as columns)', () => {
   it('splits costs into salaries / OpenRouter / AI for posts / marketing / servers; TriBit fees reduce money in', async () => {
     const f = (await c.get('/api/overview/fintable')).json();
     const by = (k: number) => f.months.find((x: any) => x.month === ym(k));
-    expect(by(2)).toMatchObject({ revenue: '100.00', fees: '1.00', netIn: '99.00', salaries: '60.00', servers: '10.00', openrouter: '20.00', aiPosts: '5.00', other: '0.00', costs: '95.00', gross: '74.00', net: '4.00' });
+    expect(by(2)).toMatchObject({ revenue: '100.00', fees: '1.00', netIn: '99.00', salaries: '60.00', tech: '10.00', openrouter: '20.00', aiOther: '5.00', ai: '25.00', other: '0.00', tests: '0.00', costs: '95.00', gross: '74.00', net: '4.00' });
     expect(by(1)).toMatchObject({ revenue: '300.00', marketing: '30.00', openrouter: '40.00', net: '170.00', cumulative: '174.00' });
     // Same net as the Overview summary.
     const s = (await c.get('/api/overview/summary')).json();
     expect(s.totals.net).toBe(f.totals.net);
+  });
+
+  it('withdrawals from TriBit and month-end balances', async () => {
+    const acc = async (body: object) => { const r = await c.post('/api/accounts', { currency: 'USD', openingBalance: '0', openingBalanceDate: m(2), ...body }); expect(r.statusCode).toBe(201); return r.json().id as string; };
+    const tribit = await acc({ name: 'TriBit USD', type: 'payment_provider', institution: 'TriBit', openingBalance: '100' });
+    const wallet = await acc({ name: 'Main wallet', type: 'crypto_wallet' });
+    const bank = await acc({ name: 'Bank', type: 'bank' });
+    expect((await c.post('/api/transfers', { occurredOn: m(1), fromAccountId: tribit, toAccountId: wallet, amountSent: '80' })).statusCode).toBe(201);
+    expect((await c.post('/api/transfers', { occurredOn: m(1), fromAccountId: wallet, toAccountId: bank, amountSent: '50' })).statusCode).toBe(201);
+    const f = (await c.get('/api/overview/fintable')).json();
+    const i = f.months.findIndex((x: any) => x.month === ym(1));
+    expect(f.months[i].withdrawn).toBe('80.00');
+    expect(f.totals.withdrawn).toBe('80.00');
+    const bal = (name: string) => f.balances.find((b: any) => b.name === name).values;
+    expect(bal('TriBit')[i - 1]).toBe('100.00');
+    expect(bal('TriBit')[i]).toBe('20.00');
+    expect(bal('Main wallet')[i]).toBe('30.00');
+    expect(bal('Bank')[i]).toBe('50.00');
+    // "The wallet has 35 now": the balance becomes 35 and later movements keep counting from it.
+    const r = await c.post(`/api/accounts/${wallet}/reconcile`, { balance: '35' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().balance).toBe('35');
+    expect((await c.post('/api/transfers', { occurredOn: todayISO(), fromAccountId: wallet, toAccountId: bank, amountSent: '5' })).statusCode).toBe(201);
+    const accounts = (await c.get('/api/accounts')).json();
+    expect(accounts.find((a: any) => a.id === wallet).balance).toBe('30');
   });
 
   it('users: paying, new, came back, left; spending by product; CRM AI markup', async () => {

@@ -11,7 +11,8 @@ import { insertAudited, softDeleteAudited, updateAudited } from '../../lib/audit
 import { assertAsset, assertInOrg, getOr404 } from '../../lib/scope';
 import { resolveFxRate } from '../../lib/fx';
 import { conflict } from '../../lib/errors';
-import { accountBalances } from './ledger';
+import { accountBalances, accountFlowsSql } from './ledger';
+import { OPENROUTER, reconcileOpenRouter } from '../../integrations/metra-ai/aiCost';
 
 const idParam = z.object({ id: z.string().uuid() });
 type Account = typeof financialAccounts.$inferSelect;
@@ -71,6 +72,29 @@ export default async function accountRoutes(app: FastifyInstance, { db }: { db: 
       await assertAsset(tx, org, input.currency);
       return updateAudited(tx, financialAccounts, before, input, auditCtx(req), 'financial_account');
     });
+  });
+
+  /**
+   * "This account has X now": the balance is set to X as of today. Stored as the opening balance
+   * dated today (X − anything already recorded today or later), so later movements keep counting.
+   * Earlier records stay as they are. OpenRouter uses its own rule (start of the month: its AI usage
+   * is one expense per month).
+   */
+  app.post('/accounts/:id/reconcile', write, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const { balance } = z.object({ balance: z.string().trim().regex(/^-?\d+(\.\d+)?$/, 'Enter a number') }).parse(req.body);
+    const org = req.auth!.organizationId;
+    const today = new Date().toISOString().slice(0, 10);
+    await db.transaction(async (tx) => {
+      const before = await getOr404<Account>(tx, financialAccounts, id, org, 'Account');
+      if (before.institution === OPENROUTER) return reconcileOpenRouter(tx, org, balance, auditCtx(req), today);
+      const [r] = await tx.execute<{ amt: string }>(sql`
+        with flows as (${accountFlowsSql(org)})
+        select coalesce(sum(amt), 0)::text as amt from flows where account_id = ${id} and occurred_on >= ${today}`);
+      const opening = new Decimal(balance).minus(r!.amt);
+      return updateAudited(tx, financialAccounts, before, { openingBalance: opening.toFixed(), openingBalanceDate: today }, auditCtx(req), 'financial_account');
+    });
+    return (await accountBalances(db, org)).find((a) => a.id === id);
   });
 
   app.delete('/accounts/:id', write, async (req) => {

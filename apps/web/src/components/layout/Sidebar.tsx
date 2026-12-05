@@ -22,7 +22,7 @@ const OPEN_KEY = 'metra.nav.more';
 function NavItems({ group, onNavigate }: { group: NavGroup; onNavigate?: () => void }) {
   return (
     <ul className="space-y-0.5">
-      {group.items.map((item) => (
+      {group.items.filter((i) => !i.hidden).map((item) => (
         <li key={item.path}>
           <NavLink
             to={item.path}
@@ -57,7 +57,7 @@ function CollapsibleGroup({ group, onNavigate }: { group: NavGroup; onNavigate?:
         className="mb-1.5 flex w-full items-center gap-1 rounded-md px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-faint hover:text-ink-muted">
         <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} strokeWidth={2.2} />
         {group.label}
-        {!open && <span className="ml-auto font-medium normal-case tracking-normal">{group.items.length}</span>}
+        {!open && <span className="ml-auto font-medium normal-case tracking-normal">{group.items.filter((i) => !i.hidden).length}</span>}
       </button>
       {open && <NavItems group={group} onNavigate={onNavigate} />}
     </div>

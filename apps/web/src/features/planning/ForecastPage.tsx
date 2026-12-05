@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FORECAST_HORIZONS, FORECAST_SCENARIOS, type ForecastScenario } from '@metra/shared';
-import { Alert, Card, CardHeader, KpiCard, PageHeader, PageLoader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/ui';
+import { Alert, Breakdown, Card, CardHeader, KpiCard, PageHeader, PageLoader, Spinner, Table, TBody, Td, Th, THead, Tr } from '@/components/ui';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { ProjectionChart, ScenarioCashChart, type CashRow, type ProjectionRow } from '@/components/charts/ForecastCharts';
 import { SCENARIO, SERIES } from '@/components/charts/theme';
@@ -22,6 +22,50 @@ const monthName = (m: string | null) => (m ? new Date(m.slice(0, 10) + 'T00:00:0
 const money = (v: unknown) => formatMoney(v as number);
 const wholeFmt = new Intl.NumberFormat(intlLocale, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const whole = (v: number) => wholeFmt.format(v);
+
+type Sc = NonNullable<ReturnType<typeof useForecast>['data']>['scenarios']['base'];
+const sumOf = (sc: Sc, k: 'revenue' | 'fees' | 'aiCost' | 'salaries' | 'marketing' | 'otherCosts' | 'recurring' | 'planned' | 'bonuses' | 'costs' | 'profit') => sc.months.reduce((x, m) => x + m[k], 0);
+const costRows = (sc: Sc, pick: (k: Parameters<typeof sumOf>[1]) => number) => ([
+  [t('AI (share of revenue)'), pick('aiCost')], [t('Salaries'), pick('salaries')], [t('Regular bills (servers)'), pick('recurring')],
+  [t('Payment fees'), pick('fees')], [t('Marketing'), pick('marketing')], [t('Other costs'), pick('otherCosts')], [t('Planned expenses'), pick('planned')], [t('Bonuses from profit'), pick('bonuses')],
+] as Array<[string, number]>).filter(([, v]) => Math.abs(v) >= 0.005).map(([label, v]) => ({ label, value: `−${formatMoney(v)}`, op: '−' as const }));
+
+const a_customers = (sc: Sc) => sc.assumptions.revenueModel === 'customers';
+
+/** Plain words: where this scenario's numbers come from, and why the months look alike. */
+function WhyCard({ sc }: { sc: Sc }) {
+  const a = sc.assumptions;
+  const m = sc.months[0];
+  if (!m) return null;
+  const n = (k: keyof typeof a) => Number(a[k]);
+  const customers = a.revenueModel === 'customers';
+  const lost = (n('startingCustomers') * n('churnRatePct')) / 100;
+  const flat = customers && Math.abs(n('newCustomersPerMonth') - lost) < 0.75;
+  return (
+    <Card className="mb-5">
+      <CardHeader title={t('Why the forecast looks like this')} tip={t('The first projected month written out. Every number comes from your last complete months; change any of them in the assumptions on the right.')} />
+      <div className="grid gap-6 px-5 pb-5 lg:grid-cols-2">
+        <div className="grid content-start gap-2 text-[13px] text-ink-muted">
+          {customers ? <>
+            <p>{t('Start: {0} paying users (topped up in the last 30 days).', { 0: Math.round(n('startingCustomers')) })}</p>
+            <p>{t('Every month: +{0} new (average of the last months), {1}% leave (≈ {2} users).', { 0: n('newCustomersPerMonth'), 1: n('churnRatePct').toFixed(0), 2: lost.toFixed(1) })}</p>
+            <p>{t('Revenue per month = users × average payment {0}.', { 0: formatMoney(n('arpu')) })}</p>
+            {flat && <Alert tone="info">{t('New users and users who leave are about equal, so the number of users and the revenue stay flat — that is why profit is the same every month. If you expect growth, raise “new per month” or lower churn on the right, or look at the optimistic scenario.')}</Alert>}
+          </> : <p>{t('Revenue starts at {0} a month and changes by {1}% a month (average of the last months).', { 0: formatMoney(n('baseMonthlyRevenue')), 1: n('revenueGrowthPct') })}</p>}
+          <p>{t('AI costs {0}% of revenue (as in the last months). Salaries {1} a month from the team list. Servers and other bills from Recurring expenses.', { 0: n('aiCostPct').toFixed(0), 1: formatMoney(n('salariesMonthly')) })}</p>
+        </div>
+        <div>
+          <div className="mb-2 text-[12.5px] font-medium text-ink-muted">{t('{0}: the first projected month', { 0: monthName(m.month) })}</div>
+          <Breakdown rows={[
+            { label: t('Revenue'), value: formatMoney(m.revenue), op: '+', hint: customers ? t('{0} users × {1}', { 0: m.customers, 1: formatMoney(n('arpu')) }) : undefined },
+            ...costRows(sc, (k) => (m as unknown as Record<string, number>)[k] ?? 0),
+            { label: t('Profit'), value: formatMoney(m.profit), op: '=', tone: m.profit < 0 ? 'negative' : 'positive' },
+          ]} />
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export function ForecastPage() {
   const { data: me } = useMe();
@@ -74,13 +118,27 @@ export function ForecastPage() {
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label={t('Cash at end')} explanation={t('Projected cash balance at the end of {0}: today\'s account balances plus every projected month\'s profit.', { 0: monthName(sc.months.at(-1)?.month ?? null) })}
-          value={formatMoney(s.endingCash)} footnote={t('starts at {0}', { 0: formatMoney(f.baseline.startingCash) })} />
-        <KpiCard label={t('Profit over {0} months', { 0: horizon })} explanation={t('Sum of projected monthly profit (revenue − all projected costs).')} value={formatMoney(s.profit)} />
-        <KpiCard label={t('Revenue over period')} explanation={t('Sum of projected monthly revenue.')} value={formatMoney(s.revenue)} />
+          value={formatMoney(s.endingCash)} footnote={t('starts at {0}', { 0: formatMoney(f.baseline.startingCash) })}
+          details={<Breakdown rows={[
+            { label: t('Money in all accounts today'), value: formatMoney(f.baseline.startingCash) },
+            { label: t('Profit over {0} months', { 0: horizon }), value: formatMoney(s.profit), op: '+' },
+            { label: t('Cash at end'), value: formatMoney(s.endingCash), op: '=' },
+          ]} />} />
+        <KpiCard label={t('Profit over {0} months', { 0: horizon })} explanation={t('Sum of projected monthly profit (revenue − all projected costs).')} value={formatMoney(s.profit)}
+          details={<Breakdown rows={[
+            { label: t('Revenue'), value: formatMoney(s.revenue), op: '+' },
+            ...costRows(sc, (k) => sumOf(sc, k)),
+            { label: t('Profit'), value: formatMoney(s.profit), op: '=' },
+          ]} note={t('≈ {0} a month on average.', { 0: formatMoney(s.profit / Math.max(1, sc.months.length)) })} />} />
+        <KpiCard label={t('Revenue over period')} explanation={t('Sum of projected monthly revenue.')} value={formatMoney(s.revenue)}
+          details={<Breakdown rows={sc.months.slice(0, 6).map((m) => ({ label: monthName(m.month), value: formatMoney(m.revenue), hint: a_customers(sc) ? t('{0} users', { 0: m.customers }) : undefined }))}
+            note={sc.months.length > 6 ? t('… and so on for {0} months.', { 0: sc.months.length }) : undefined} />} />
         <KpiCard label={t('Cash runway')} explanation={t('The first projected month in which cash drops below zero, if any.')}
           value={s.cashRunsOutIn ? <span className="text-negative">{monthName(s.cashRunsOutIn)}</span> : <span className="text-positive">{t('Not within')} {horizon} {t('mo')}</span>}
           footnote={`lowest: ${formatMoney(s.lowestCash)} in ${monthName(s.lowestCashMonth)}`} />
       </div>
+
+      <WhyCard sc={sc} />
 
       <div className="mb-5 grid gap-5 xl:grid-cols-3">
         <div className="flex flex-col gap-5 xl:order-last xl:col-span-2">

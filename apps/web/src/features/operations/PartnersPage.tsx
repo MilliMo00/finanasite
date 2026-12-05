@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import {
-  Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, KpiCard, PageHeader, PageLoader,
+  Alert, Badge, Breakdown, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, PageHeader, PageLoader,
   Select, Spinner, StatusBadge, Table, TBody, Td, Textarea, Th, THead, Tr,
 } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -204,6 +204,48 @@ function PayDistributionDialog({ item, onOpenChange }: { item: Distribution | nu
   );
 }
 
+/** "How much can the owners take": all-time profit − already paid, split by shares. */
+function OwnersNow({ partners, s }: { partners: Partner[]; s: { allTimeProfitUsd: number; distributedUsd: number; retainedEarningsUsd: number; contributedUsd: number; activeShareTotal: number } }) {
+  const available = s.retainedEarningsUsd;
+  const active = partners.filter((p) => p.isActive && Number(p.sharePercent) > 0);
+  return (
+    <Card className="mb-5">
+      <CardHeader title={t('How much the owners can take now')}
+        tip={t('All profit since the start minus what was already paid out to owners. A loss of earlier months is covered first, only then there is something to split.')} />
+      <div className="grid gap-6 px-5 pb-5 lg:grid-cols-2">
+        <div>
+          <Breakdown rows={[
+            { label: t('Profit since the start'), value: formatMoney(s.allTimeProfitUsd), tone: s.allTimeProfitUsd < 0 ? 'negative' : 'positive', hint: t('Same as the running total in the Financial table') },
+            { label: t('Already paid to owners'), value: `−${formatMoney(s.distributedUsd)}`, op: '−' },
+            { label: t('Can be split'), value: formatMoney(Math.max(0, available)), op: '=', tone: available > 0 ? 'positive' : undefined },
+          ]} />
+          {available <= 0 ? (
+            <div className="mt-3"><Alert tone="info">{t('Nothing to split yet: the business is {0} in total. The next profitable months first cover this minus; after that the profit can be split.', { 0: formatMoney(available) })}</Alert></div>
+          ) : null}
+        </div>
+        <div>
+          <div className="mb-2 text-[12.5px] font-medium text-ink-muted">{t('Each owner’s part')}</div>
+          {active.length ? (
+            <ul className="grid gap-2 text-[13.5px]">
+              {active.map((p) => (
+                <li key={p.id} className="flex items-baseline justify-between gap-3 rounded-lg bg-surface-muted/60 px-3 py-2">
+                  <span><span className="font-medium">{p.name}</span> <span className="text-ink-subtle">· {pct(p.sharePercent)}</span></span>
+                  <span className="font-semibold tabular">{formatMoney(Math.max(0, available) * Number(p.sharePercent) / 100)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-[13px] text-ink-subtle">{t('Add the owners and their shares below (Partners).')}</p>}
+          <ol className="mt-3 grid list-decimal gap-1 pl-5 text-[12.5px] text-ink-subtle">
+            <li>{t('“New distribution” → choose the months → the hub calculates each owner’s part.')}</li>
+            <li>{t('Approve it, then mark it paid when you have sent the money. It is not an expense and does not change profit.')}</li>
+            <li>{t('The technician bonus (% of profit) is shown month by month below and is paid under Team.')}</li>
+          </ol>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export function PartnersPage() {
   const canWrite = useMe().data?.organization.role !== 'viewer';
   const q = usePartners();
@@ -226,12 +268,7 @@ export function PartnersPage() {
       {!!partners.length && Math.abs(s.activeShareTotal - 100) > 0.0001 && (
         <div className="mb-4"><Alert tone="warning">{t('Active partner shares add up to')} {pct(s.activeShareTotal)}{t(', not 100%. The rest of distributable profit stays in the company.')}</Alert></div>
       )}
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label={t('Retained earnings')} explanation={t('All-time net profit minus profit already paid out to partners.')} value={formatMoney(s.retainedEarningsUsd)} footnote={t('All-time profit {0}', { 0: formatMoney(s.allTimeProfitUsd) })} />
-        <KpiCard label={t('Paid to partners')} explanation={t('Profit distributions paid out, all time. Approved but unpaid amounts are shown per partner as “to pay”.')} value={formatMoney(s.distributedUsd)} />
-        <KpiCard label={t('Partner contributions')} explanation={t('Money partners put into the company (USD at the contribution rate). Not revenue.')} value={formatMoney(s.contributedUsd)} />
-        <KpiCard label={t('Active shares')} explanation={t('Sum of active partners\' default share.')} value={pct(s.activeShareTotal)} />
-      </div>
+      <OwnersNow partners={partners} s={s} />
 
       <ProfitSplitSection />
 

@@ -81,4 +81,14 @@ describe('AI usage → expenses, OpenRouter balance', () => {
     const r = await ctx.app.inject({ method: 'POST', url: '/api/metra/openrouter/reconcile', payload: { balance: '1' }, headers: { cookie: c.cookie } });
     expect(r.statusCode).toBe(403);
   });
+
+  it('puts AI usage into the provider subcategory once it exists (OpenRouter, Google Cloud)', async () => {
+    const [ai] = await ctx.sql`select id from categories where organization_id = ${org} and name = 'AI' and parent_id is null`;
+    expect((await c.post('/api/categories', { kind: 'expense', name: 'OpenRouter', parentId: ai!.id })).statusCode).toBe(201);
+    await syncAiUsageExpenses(ctx.db, org);
+    const subs = await ctx.sql`select e.external_id, s.name as sub from expenses e left join categories s on s.id = e.subcategory_id
+      where e.source = 'metra_ai_api' and e.deleted_at is null order by 1`;
+    expect(subs.filter((r) => r.external_id.startsWith('ai-usage:openrouter:')).every((r) => r.sub === 'OpenRouter')).toBe(true);
+    expect(subs.filter((r) => !r.external_id.startsWith('ai-usage:openrouter:')).every((r) => r.sub === 'AI APIs')).toBe(true);
+  });
 });

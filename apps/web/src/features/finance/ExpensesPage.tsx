@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Paperclip, Plus, Receipt, Search, Upload } from 'lucide-react';
 import { EXPENSE_STATUSES } from '@metra/shared';
 import {
-  Badge, Button, Card, ConfirmDialog, EmptyState, Input, KpiCard, PageHeader, Pagination, PeriodFilter, periodRange, Select,
+  Badge, Button, Card, ConfirmDialog, EmptyState, InfoTip, Input, KpiCard, PageHeader, Pagination, PeriodFilter, periodRange, Select,
   SourceBadge, Spinner, StatusBadge, Table, TBody, Td, Th, THead, Tr, type PeriodValue,
 } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -88,7 +88,7 @@ export function ExpensesPage() {
           <>
             <Table>
               <THead>
-                <tr><Th>{t('Date')}</Th><Th>{t('Description')}</Th><Th>{t('Category')}</Th><Th>{t('Department')}</Th><Th>{t('Status')}</Th><Th numeric>{t('Amount')}</Th><Th numeric>{t('USD')}</Th><Th className="w-10" /></tr>
+                <tr><Th>{t('Date')}</Th><Th>{t('Description')}</Th><Th>{t('Category')}</Th><Th>{t('Department')}</Th><Th><span className="inline-flex items-center gap-1">{t('Status')}<InfoTip>{t('Paid: the money has left, the expense counts in profit. Pending: not paid yet (for example a bill to pay later), it does not count in profit until you mark it paid. Void: cancelled, ignored everywhere. Almost every expense is simply Paid.')}</InfoTip></span></Th><Th numeric>{t('Amount')}</Th><Th numeric>{t('USD')}</Th><Th className="w-10" /></tr>
               </THead>
               <TBody>
                 {list.data.items.map((e) => {

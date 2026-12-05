@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Alert, Card, CardHeader, KpiCard, PageHeader, PageLoader, Spinner } from '@/components/ui';
+import { Alert, Breakdown, Card, CardHeader, KpiCard, PageHeader, PageLoader, Spinner } from '@/components/ui';
+import type { ReactNode } from 'react';
 import { BarList } from '@/components/charts/BarList';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { CustomerMovementChart, MOVEMENT, MrrChart } from '@/components/charts/SaasCharts';
 import { cn } from '@/lib/cn';
 import { formatMoney, formatPercent } from '@/lib/format';
 import { useReference } from '@/features/finance/api';
-import { useSaas, type Metric, type SaasKpi } from './api';
+import { useSaas, type Metric, type Saas, type SaasKpi } from './api';
 import { t, intlLocale } from '@/lib/i18n';
 
 type Fmt = 'money' | 'pct' | 'count' | 'ratio' | 'months';
@@ -28,10 +29,46 @@ const KPIS: Array<{ key: SaasKpi; label: string; f: Fmt; explanation: string }> 
   { key: 'trials', label: t('Trials'), f: 'count', explanation: t('Subscriptions currently in a free trial. They are not in MRR.') },
 ];
 
-function MetricCard({ m, label, f, explanation, good }: { m: Metric; label: string; f: Fmt; explanation: string; good?: 'up' | 'down' }) {
-  if (m.status !== 'ok') return <KpiCard label={label} explanation={explanation} value={null} insufficientData footnote={m.reason} />;
+function MetricCard({ m, label, f, explanation, good, details }: { m: Metric; label: string; f: Fmt; explanation: string; good?: 'up' | 'down'; details?: ReactNode }) {
+  if (m.status !== 'ok') return <KpiCard label={label} explanation={explanation} value={null} insufficientData footnote={m.reason} details={details} />;
   const tone = good && label === t("MRR growth") ? (m.value >= 0 ? 'text-positive' : 'text-negative') : '';
-  return <KpiCard label={label} explanation={explanation} value={<span className={tone}>{label === 'MRR growth' && m.value > 0 ? '+' : ''}{fmt(m.value, f)}</span>} footnote={m.basis} />;
+  return <KpiCard label={label} explanation={explanation} value={<span className={tone}>{label === 'MRR growth' && m.value > 0 ? '+' : ''}{fmt(m.value, f)}</span>} footnote={m.basis} details={details} />;
+}
+
+const mon = (m: string) => new Date(m + 'T00:00:00').toLocaleDateString(intlLocale, { month: 'short', year: 'numeric' });
+const val = (m: Metric, f: Fmt) => (m.status === 'ok' ? fmt(m.value, f) : '—');
+
+/** Each metric written out with the months it is built from. */
+function metricDetails(d: Saas): Partial<Record<SaasKpi, ReactNode>> {
+  const k = d.kpis;
+  const prepaid = d.model === 'prepaid';
+  const basis = d.series.filter((m) => !m.partial).slice(-(d.basisMonths || 3));
+  const last = d.series.filter((m) => !m.partial).slice(-3);
+  const lost = basis.reduce((s, m) => s + m.churnedCustomers, 0), start = basis.reduce((s, m) => s + m.startCustomers, 0);
+  const newC = basis.reduce((s, m) => s + m.newCustomers, 0), mkt = basis.reduce((s, m) => s + m.marketingSpend, 0);
+  return {
+    mrr: <Breakdown rows={[{ label: prepaid ? t('Revenue of the last 30 days') : t('Sum of paying subscriptions per month'), value: val(k.mrr, 'money'), op: '=' }]}
+      note={prepaid ? t('METRA customers top up a balance, so monthly revenue = what came in over the last 30 days.') : undefined} />,
+    arr: <Breakdown rows={[{ label: t('MRR'), value: val(k.mrr, 'money') }, { label: '× 12', value: '' }, { label: t('ARR'), value: val(k.arr, 'money'), op: '=' }]} />,
+    mrrGrowth: <Breakdown rows={last.map((m) => ({ label: mon(m.month), value: formatMoney(m.mrr) }))} note={t('Change of monthly revenue against the last complete month.')} />,
+    activeCustomers: <Breakdown rows={[...last.map((m) => ({ label: mon(m.month), value: String(m.activeCustomers) })), { label: prepaid ? t('Last 30 days') : t('Today'), value: val(k.activeCustomers, 'count'), op: '=' as const }]}
+      note={prepaid ? t('Users who topped up in that month.') : undefined} />,
+    arpu: <Breakdown rows={[{ label: t('MRR'), value: val(k.mrr, 'money') }, { label: t('÷ paying customers'), value: val(k.activeCustomers, 'count') }, { label: t('ARPU'), value: val(k.arpu, 'money'), op: '=' }]} />,
+    customerChurn: <Breakdown rows={[
+      ...basis.map((m) => ({ label: mon(m.month), value: m.customerChurnPct === null ? '—' : `${m.churnedCustomers} / ${m.startCustomers} = ${formatPercent(m.customerChurnPct)}` })),
+      { label: t('Average'), value: val(k.customerChurn, 'pct'), op: '=' as const },
+    ]} note={t('Left = paid the month before, did not pay this month ({0} of {1}).', { 0: lost, 1: start })} />,
+    revenueChurn: <Breakdown rows={[
+      ...basis.map((m) => ({ label: mon(m.month), value: m.revenueChurnPct === null ? '—' : `${formatMoney(m.churnedMrr)} / ${formatMoney(m.startMrr)}` })),
+      { label: t('Average'), value: val(k.revenueChurn, 'pct'), op: '=' as const },
+    ]} note={t('Money that users who left had paid the month before.')} />,
+    ltv: <Breakdown rows={[{ label: t('ARPU'), value: val(k.arpu, 'money') }, { label: t('÷ monthly churn'), value: val(k.customerChurn, 'pct') }, { label: t('LTV'), value: val(k.ltv, 'money'), op: '=' }]}
+      note={t('How much an average user pays before leaving.')} />,
+    cac: <Breakdown rows={[{ label: t('Marketing spend'), value: formatMoney(mkt) }, { label: t('÷ new users'), value: String(newC) }, { label: t('CAC'), value: val(k.cac, 'money'), op: '=' }]}
+      note={t('Last {0} complete months. Record marketing under the Marketing category to get it.', { 0: basis.length })} />,
+    ltvToCac: <Breakdown rows={[{ label: t('LTV'), value: val(k.ltv, 'money') }, { label: t('÷ CAC'), value: val(k.cac, 'money') }, { label: t('LTV : CAC'), value: val(k.ltvToCac, 'ratio'), op: '=' }]} />,
+    paybackMonths: <Breakdown rows={[{ label: t('CAC'), value: val(k.cac, 'money') }, { label: t('÷ ARPU'), value: val(k.arpu, 'money') }, { label: t('CAC payback'), value: val(k.paybackMonths, 'months'), op: '=' }]} />,
+  };
 }
 
 export function SaasPage() {
@@ -48,6 +85,7 @@ export function SaasPage() {
   const charted = first < 0 ? d.series : d.series.slice(first);
   const movement = charted.map((m) => ({ month: m.month, gained: m.newCustomers + m.reactivatedCustomers, lost: m.churnedCustomers, partial: m.partial }));
   const empty = d.kpis.mrr.status !== 'ok' && d.series.every((m) => m.mrr === 0);
+  const det = metricDetails(d);
 
   return (
     <>
@@ -68,7 +106,7 @@ export function SaasPage() {
       {empty && <div className="mb-4"><Alert tone="info">{t('No subscriptions yet. Add customers and their subscriptions under Customers — these metrics are calculated from them.')}</Alert></div>}
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {KPIS.map((k) => <MetricCard key={k.key} m={d.kpis[k.key]} label={k.label} f={k.f} explanation={k.explanation} good={k.key === 'mrrGrowth' ? 'up' : undefined} />)}
+        {KPIS.filter((k) => !(d.model === 'prepaid' && k.key === 'trials')).map((k) => <MetricCard key={k.key} m={d.kpis[k.key]} label={k.label} f={k.f} explanation={k.explanation} good={k.key === 'mrrGrowth' ? 'up' : undefined} details={det[k.key]} />)}
       </div>
 
       <div className="mb-5 grid gap-5 xl:grid-cols-2">
@@ -96,7 +134,7 @@ export function SaasPage() {
         </ChartFrame>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-3">
+      {d.model !== 'prepaid' && <div className="grid gap-5 xl:grid-cols-3">
         <Card>
           <CardHeader title={t('MRR by product')} tip={t('Today’s MRR split by the product of each subscription.')} />
           {d.mrrByProduct.length
@@ -113,7 +151,7 @@ export function SaasPage() {
             <li>{t('When something is missing (e.g. no churn yet, or a currency without an exchange rate) the metric shows “Insufficient data” instead of a guess.')}</li>
           </ul>
         </Card>
-      </div>
+      </div>}
     </>
   );
 }

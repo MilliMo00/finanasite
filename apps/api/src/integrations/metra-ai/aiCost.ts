@@ -39,11 +39,14 @@ export async function openRouterAccount(tx: DbOrTx, org: string, ctx: AuditConte
   }, ctx, 'financial_account');
 }
 
+/** AI usage subcategory by provider: OpenRouter / Google Cloud (Gemini) / other AI (xAI, Perplexity…). Falls back to "AI APIs". */
+const AI_SUB: Record<string, string> = { [OPENROUTER.toLowerCase()]: 'openrouter', 'google gemini': 'google cloud' };
 async function aiCategory(tx: Tx, org: string) {
   const [cat] = await tx.select().from(categories).where(and(eq(categories.organizationId, org), eq(categories.kind, 'expense'),
     isNull(categories.parentId), eq(sql`lower(${categories.name})`, 'ai'))).limit(1);
-  const [sub] = cat ? await tx.select().from(categories).where(and(eq(categories.parentId, cat.id), eq(sql`lower(${categories.name})`, 'ai apis'))).limit(1) : [];
-  return { categoryId: cat?.id ?? null, subcategoryId: sub?.id ?? null };
+  const subs = cat ? await tx.select().from(categories).where(eq(categories.parentId, cat.id)) : [];
+  const find = (name: string) => subs.find((x) => x.name.toLowerCase() === name)?.id ?? null;
+  return (label: string) => ({ categoryId: cat?.id ?? null, subcategoryId: find(AI_SUB[label.toLowerCase()] ?? 'ai apis') ?? find('ai apis') });
 }
 
 /**
@@ -79,16 +82,24 @@ export async function syncAiUsageExpenses(db: Db, org: string) {
         if (amount.lte(0)) continue;
         const values = await buildExpense(tx, org, {
           occurredOn: w.last, description: `AI usage — ${w.label}, ${w.month}`, amount: amount.toFixed(2), currency: 'USD', fxRate: '1',
-          ...cat, vendorName: w.label, status: 'paid', accountId: w.label === OPENROUTER ? openRouter?.id ?? null : null,
+          ...cat(w.label), vendorName: w.label, status: 'paid', accountId: w.label === OPENROUTER ? openRouter?.id ?? null : null,
           notes: 'Calculated from METRA AI usage (provider cost). Updated automatically while the month runs.',
         }, ctx);
         await insertAudited(tx, expenses, { ...values, organizationId: org, source: 'metra_ai_api', externalId, createdBy: null }, ctx, 'expense');
         stats.created++;
-      } else if (amount.gt(0) && (!new Decimal(existing.amount).eq(amount) || existing.occurredOn !== w.last)) {
-        await updateAudited(tx, expenses, existing, {
-          amount: amount.toFixed(2), amountUsd: amount.times(existing.fxRate).toFixed(4), occurredOn: w.last,
-        }, ctx, 'expense');
-        stats.updated++;
+      } else {
+        const want = cat(w.label);
+        // Expenses still in the generic AI subcategory move to the provider's one (OpenRouter, Google Cloud) once it exists.
+        const resub = existing.categoryId === want.categoryId && want.subcategoryId && existing.subcategoryId !== want.subcategoryId
+          && (existing.subcategoryId === null || existing.subcategoryId === cat('').subcategoryId);
+        const changed = amount.gt(0) && (!new Decimal(existing.amount).eq(amount) || existing.occurredOn !== w.last);
+        if (changed || resub) {
+          await updateAudited(tx, expenses, existing, {
+            ...(changed ? { amount: amount.toFixed(2), amountUsd: amount.times(existing.fxRate).toFixed(4), occurredOn: w.last } : {}),
+            ...(resub ? { subcategoryId: want.subcategoryId } : {}),
+          }, ctx, 'expense');
+          stats.updated++;
+        }
       }
     }
   });
