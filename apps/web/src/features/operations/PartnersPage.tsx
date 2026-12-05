@@ -216,7 +216,7 @@ function OwnersNow({ partners, s }: { partners: Partner[]; s: { allTimeProfitUsd
         <div>
           <Breakdown rows={[
             { label: t('Profit since the start'), value: formatMoney(s.allTimeProfitUsd), tone: s.allTimeProfitUsd < 0 ? 'negative' : 'positive', hint: t('Same as the running total in the Financial table') },
-            { label: t('Already paid to owners'), value: `−${formatMoney(s.distributedUsd)}`, op: '−' },
+            { label: t('Already paid to owners'), value: s.distributedUsd ? `−${formatMoney(s.distributedUsd)}` : '—', op: '−' },
             { label: t('Can be split'), value: formatMoney(Math.max(0, available)), op: '=', tone: available > 0 ? 'positive' : undefined },
           ]} />
           {available <= 0 ? (
