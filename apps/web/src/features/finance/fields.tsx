@@ -11,7 +11,7 @@ export function CurrencyField({ ref_, value, onChange, error, label = 'Currency'
 }) {
   const assets = (ref_?.assets ?? []).filter((a) => a.isActive && (!kinds || kinds.includes(a.kind)));
   return (
-    <Field label={label} error={error} required>
+    <Field label={t(label)} error={error} required>
       {(p) => (
         <Select {...p} value={value} onChange={(e) => onChange(e.target.value)}>
           {assets.map((a) => <option key={a.id} value={a.code}>{a.code} — {a.name}</option>)}
@@ -49,7 +49,7 @@ export function AccountField({ ref_, value, onChange, error, currency, label = '
     else onChange(id);
   };
   return (
-    <Field label={label} error={error}
+    <Field label={t(label)} error={error}
       tip={onCurrency
         ? t('Where the money went in or out. Used to compute account balances. If the account holds another currency (e.g. USDT), the amount is entered in that currency.')
         : t('Where the money went in or out. Used to compute account balances. The account currency must match.')}>
@@ -58,7 +58,7 @@ export function AccountField({ ref_, value, onChange, error, currency, label = '
           <option value="">{t('— Not linked —')}</option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id} disabled={!onCurrency && !!currency && a.currency !== currency}>
-              {a.name} ({a.currency})
+              {a.name.includes(`(${a.currency})`) ? a.name : `${a.name} (${a.currency})`}
             </option>
           ))}
         </Select>
