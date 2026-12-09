@@ -42,7 +42,7 @@ export default async function referenceRoutes(app: FastifyInstance, { db }: { db
       db.select().from(departments).where(eq(departments.organizationId, org)).orderBy(asc(departments.name)),
       db.select({ id: vendors.id, name: vendors.name }).from(vendors).where(and(eq(vendors.organizationId, org), isNull(vendors.deletedAt))).orderBy(asc(vendors.name)),
       db.select().from(assets).where(eq(assets.organizationId, org)).orderBy(asc(assets.kind), asc(assets.code)),
-      db.select({ id: financialAccounts.id, name: financialAccounts.name, currency: financialAccounts.currency, type: financialAccounts.type, isActive: financialAccounts.isActive })
+      db.select({ id: financialAccounts.id, name: financialAccounts.name, currency: financialAccounts.currency, type: financialAccounts.type, isActive: financialAccounts.isActive, institution: financialAccounts.institution })
         .from(financialAccounts).where(and(eq(financialAccounts.organizationId, org), isNull(financialAccounts.deletedAt))).orderBy(asc(financialAccounts.name)),
       db.select({ id: products.id, name: products.name, status: products.status }).from(products).where(and(eq(products.organizationId, org), isNull(products.deletedAt))).orderBy(asc(products.name)),
       db.select({ id: customers.id, name: customers.name, email: customers.email }).from(customers).where(and(eq(customers.organizationId, org), isNull(customers.deletedAt))).orderBy(asc(customers.name)).limit(2000),

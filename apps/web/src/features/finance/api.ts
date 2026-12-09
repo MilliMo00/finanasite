@@ -9,7 +9,7 @@ export interface Reference {
   departments: Array<Named & { isArchived: boolean }>;
   vendors: Named[];
   assets: Asset[];
-  accounts: Array<Named & { currency: string; type: string; isActive: boolean }>;
+  accounts: Array<Named & { currency: string; type: string; isActive: boolean; institution: string | null }>;
   products: Array<Named & { status: string }>;
   customers: Array<Named & { email: string | null }>;
   employees: Named[];

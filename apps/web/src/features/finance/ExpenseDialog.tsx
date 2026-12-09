@@ -12,6 +12,8 @@ const EMPTY = {
   kind: 'payment', occurredOn: '', description: '', amount: '', currency: 'USD', fxRate: '', categoryId: '', subcategoryId: '',
   departmentId: '', vendorId: '', vendorName: '', paymentMethod: '', status: 'paid', responsiblePerson: '', employeeId: '',
   campaignId: '', contentProjectId: '', productId: '', receiptAttachmentId: '', accountId: '', notes: '',
+  /** Only for an OpenRouter top-up: USD that arrived on the OpenRouter balance (defaults to the amount). */
+  received: '',
 };
 type Values = typeof EMPTY;
 
@@ -20,7 +22,7 @@ const fromExpense = (e: Expense): Values => ({
   fxRate: e.currency === 'USD' ? '' : String(Number(e.fxRate)), categoryId: e.categoryId ?? '', subcategoryId: e.subcategoryId ?? '',
   departmentId: e.departmentId ?? '', vendorId: e.vendorId ?? '', vendorName: '', paymentMethod: e.paymentMethod ?? '', status: e.status,
   responsiblePerson: e.responsiblePerson ?? '', employeeId: e.employeeId ?? '', campaignId: e.campaignId ?? '',
-  contentProjectId: e.contentProjectId ?? '', productId: e.productId ?? '', receiptAttachmentId: e.receiptAttachmentId ?? '', accountId: e.accountId ?? '', notes: e.notes ?? '',
+  contentProjectId: e.contentProjectId ?? '', productId: e.productId ?? '', receiptAttachmentId: e.receiptAttachmentId ?? '', accountId: e.accountId ?? '', notes: e.notes ?? '', received: '',
 });
 
 export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
@@ -39,15 +41,28 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
       setReceipt(expense?.receiptAttachmentId ? { id: expense.receiptAttachmentId, fileName: expense.receiptFileName ?? 'Receipt' } : null);
       setUploadError(null);
       save.reset();
+      topUp.reset();
     }
   }, [open, expense?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useFinanceMutation((v: Values) => {
-    const body = clean({ ...v, receiptAttachmentId: receipt?.id ?? '', vendorId: v.vendorId === '__new' ? '' : v.vendorId });
+    const { received: _r, ...rest } = v;
+    const body = clean({ ...rest, receiptAttachmentId: receipt?.id ?? '', vendorId: v.vendorId === '__new' ? '' : v.vendorId });
     return expense ? api.put(`/expenses/${expense.id}`, body) : api.post('/expenses', body);
   });
-  const errors = fieldErrors(save.error);
   const v = f.values;
+  // A top-up of the OpenRouter balance is not a cost: the tokens are recorded as expenses every day from METRA.
+  // It is money moved from one account to the OpenRouter balance, so it is saved as a transfer.
+  const orAccount = (ref_?.accounts ?? []).find((a) => a.institution === 'OpenRouter' && a.isActive);
+  const subName = (ref_?.categories ?? []).find((c) => c.id === v.subcategoryId)?.name;
+  const vendorName = v.vendorId === '__new' ? v.vendorName : (ref_?.vendors ?? []).find((x) => x.id === v.vendorId)?.name;
+  const isTopUp = !expense && !!orAccount && v.kind === 'payment' && (subName === 'OpenRouter' || /openrouter/i.test(vendorName ?? ''));
+  const topUp = useFinanceMutation((x: Values) => api.post('/transfers', clean({
+    occurredOn: x.occurredOn, fromAccountId: x.accountId, toAccountId: orAccount!.id, amountSent: x.amount,
+    amountReceived: x.received || x.amount, notes: x.description || 'OpenRouter top-up',
+  })));
+  const active = isTopUp ? topUp : save;
+  const errors = fieldErrors(active.error);
   /** Keep the chosen account only while it holds the chosen currency. */
   const keepAccount = (c: string) => ((ref_?.accounts ?? []).find((a) => a.id === v.accountId)?.currency === c ? v.accountId : '');
 
@@ -66,7 +81,7 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
     }
   };
 
-  const submit = () => save.mutate(v, { onSuccess: () => onOpenChange(false) });
+  const submit = () => (isTopUp ? topUp : save).mutate(v, { onSuccess: () => onOpenChange(false) });
 
   return (
     <Dialog
@@ -75,10 +90,17 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
       size="lg"
       title={expense ? t('Edit expense') : t('Add expense')}
       description={t('Money the business has spent. Only \'Paid\' expenses reduce profit.')}
-      footer={<><Button variant="secondary" onClick={() => onOpenChange(false)}>{t('Cancel')}</Button><Button loading={save.isPending} onClick={submit}>{expense ? t('Save changes') : t('Add expense')}</Button></>}
+      footer={<><Button variant="secondary" onClick={() => onOpenChange(false)}>{t('Cancel')}</Button><Button loading={active.isPending} onClick={submit}>{expense ? t('Save changes') : isTopUp ? t('Record OpenRouter top-up') : t('Add expense')}</Button></>}
     >
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        {formError(save.error) && <div className="sm:col-span-2"><Alert>{formError(save.error)}</Alert></div>}
+        {formError(active.error) && <div className="sm:col-span-2"><Alert>{formError(active.error)}</Alert></div>}
+        {isTopUp && (
+          <div className="sm:col-span-2">
+            <Alert tone="info">
+              <span><b>{t('This is a top-up, not an expense')}.</b> {t('OpenRouter spending is already recorded automatically every day from METRA (AI → OpenRouter). A top-up only moves money from your account to the OpenRouter balance: it is saved as a transfer, the OpenRouter balance goes up and the chosen account goes down. Profit does not change, otherwise the tokens would be counted twice.')}</span>
+            </Alert>
+          </div>
+        )}
         <Field label={t('Description')} required className="sm:col-span-2" error={errors.description}>{(p) => <Input {...p} placeholder={t('e.g. Hetzner servers — March')} {...f.bind('description')} />}</Field>
         <Field label={t('Date')} required error={errors.occurredOn}>{(p) => <Input {...p} type="date" {...f.bind('occurredOn')} />}</Field>
         <Field label={t('Status')} error={errors.status} tip={t('\'Paid\' counts as an expense. \'Pending\' is not yet paid. \'Void\' is kept for history but never counted.')}>
@@ -86,8 +108,13 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
         </Field>
         <Field label={t('Amount')} required error={errors.amount}>{(p) => <Input {...p} inputMode="decimal" placeholder="0.00" {...f.bind('amount')} />}</Field>
         <CurrencyField ref_={ref_} value={v.currency} onChange={(c) => f.setValues({ ...v, currency: c, fxRate: '', accountId: keepAccount(c) })} error={errors.currency} />
-        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId} label={t('Paid from account')}
+        <AccountField ref_={ref_} value={v.accountId} currency={v.currency} onChange={(x) => f.set('accountId', x)} error={errors.accountId ?? errors.fromAccountId} label={t('Paid from account')}
           onCurrency={(currency, accountId) => f.setValues({ ...v, currency, accountId, fxRate: '' })} />
+        {isTopUp && (
+          <Field label={t('Arrived on OpenRouter ($)')} error={errors.amountReceived} hint={t('Leave empty if it is the same as the amount')}>
+            {(p) => <Input {...p} inputMode="decimal" placeholder={v.amount || '0.00'} {...f.bind('received')} />}
+          </Field>
+        )}
         <FxField currency={v.currency} amount={v.amount} value={v.fxRate} onChange={(x) => f.set('fxRate', x)} error={errors.fxRate} />
         <Field label={t('Type')} tip={t('Use \'Vendor refund\' when a supplier gives money back; it reduces expenses.')}>
           {(p) => <Select {...p} {...f.bind('kind')}><option value="payment">{t('Expense')}</option><option value="refund">{t('Vendor refund')}</option></Select>}

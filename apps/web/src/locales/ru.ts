@@ -1834,4 +1834,9 @@ export const ru: Record<string, string> = {
   "Where the money went in or out. Used to compute account balances. If the account holds another currency (e.g. USDT), the amount is entered in that currency.": "Откуда ушли или куда пришли деньги — по этому считается баланс счёта. Если счёт в другой валюте (например USDT), сумма вводится в ней, а в отчётах пересчитывается в $ по курсу.",
   "Enter the amount paid in {0}": "Введите сумму, оплаченную в {0}",
   "Enter the amount in {0}": "Введите сумму в {0}",
+  "Record OpenRouter top-up": "Записать пополнение OpenRouter",
+  "This is a top-up, not an expense": "Это пополнение, а не расход",
+  "OpenRouter spending is already recorded automatically every day from METRA (AI → OpenRouter). A top-up only moves money from your account to the OpenRouter balance: it is saved as a transfer, the OpenRouter balance goes up and the chosen account goes down. Profit does not change, otherwise the tokens would be counted twice.": "Траты OpenRouter на токены уже записываются автоматически каждый день из METRA (ИИ → OpenRouter). Пополнение просто переносит деньги с вашего счёта на баланс OpenRouter: оно сохранится как перевод — баланс OpenRouter вырастет, а выбранный счёт уменьшится. Прибыль не меняется, иначе токены посчитались бы дважды.",
+  "Arrived on OpenRouter ($)": "Пришло на OpenRouter ($)",
+  "Leave empty if it is the same as the amount": "Оставьте пустым, если столько же, сколько отправили",
 };
