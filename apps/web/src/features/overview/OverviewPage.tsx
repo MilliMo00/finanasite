@@ -18,6 +18,7 @@ import { AlertList } from '@/features/reports/AlertList';
 import type { FinAlert } from '@/features/reports/api';
 import { t, tName, intlLocale } from '@/lib/i18n';
 import { DepartmentsOverview } from '@/features/metra/MetraAnalytics';
+import { AiEarningsCard } from './AiEarningsCard';
 import { SummaryCard } from './SummaryCard';
 
 type Metric = { status: 'ok'; value: number; basis?: string } | { status: 'insufficient_data'; reason: string };
@@ -193,6 +194,8 @@ export function OverviewPage() {
               explanation={t('Planned and recurring payments due in the next {0} days. Not yet counted as expenses.', { 0: o.kpis.upcomingExpenses.days })}
               value={formatMoney(o.kpis.upcomingExpenses.value)} details={det!.upcoming} footnote={t('{0} payments · next {1} days', { 0: o.kpis.upcomingExpenses.count, 1: o.kpis.upcomingExpenses.days })} />
           </section>
+
+          <AiEarningsCard period={period} />
 
           <SummaryCard />
 

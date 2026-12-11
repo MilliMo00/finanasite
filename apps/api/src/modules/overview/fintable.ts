@@ -4,6 +4,7 @@ import type { DbOrTx } from '../../db/client';
 import { monthList } from '../reports/statements';
 import { accountFlowsSql, expenseRowCond, feeUsd, revenueRowCond, signedExpenseUsd, signedRevenueUsd } from '../finance/ledger';
 import { latestRates } from '../../lib/fx';
+import { aiByMonth } from './aiEconomics';
 
 /**
  * METRA's financial table: one column per month since the first record, the rows a prepaid
@@ -14,7 +15,7 @@ import { latestRates } from '../../lib/fx';
  *   profit     gross (net in − AI) · net · running total
  *   customers spend on   channels · posts · CRM numbers · bots · AI in CRM · boosts  (METRA balance spending)
  *   users      paying · new · came back · left · ARPU · CRM / Content users per day
- *   AI markup  what customers paid for CRM AI ÷ what OpenRouter charged
+ *   AI         what customers paid for AI (CRM AI + AI posts) − what the AI providers charged = earned on AI
  *   where the money is   withdrawn from TriBit · balance of every account at the end of each month (USD, latest rates)
  *
  * Every number comes from records: payments (TriBit), expenses, and METRA's export.
@@ -67,6 +68,7 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       select to_char(day, 'YYYY-MM') as m, sum(cost_usd)::text as cost from metra_ai_usage_daily where organization_id = ${org} and surface = 'crm' group by 1`),
   ]);
 
+  const aiMonths = await aiByMonth(db, org, '1900-01-01', today);
   const keys = [...new Set([...rev.map((r) => r.m), ...exp.map((r) => r.m), ...tops.map((r) => r.m)])].sort();
   if (!keys.length) return { months: [], totals: null };
   const now = today.slice(0, 7);
@@ -123,6 +125,11 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       contentUsersPerDay: dd ? Number(D(dd.content).toFixed(1)) : 0,
       crmAiPaid: money(crmAiPaid), crmAiCost: money(crmAiCost), crmAiEarned: money(crmAiPaid.minus(crmAiCost)),
       crmAiMarkup: crmAiCost.gt(0) && crmAiPaid.gt(0) ? crmAiPaid.div(crmAiCost).toFixed(2) : null,
+      // Earnings on AI: customers paid for CRM AI + AI posts − what the providers charged for that work.
+      aiPaid: aiMonths.get(m)?.revenue ?? '0.00', aiUsage: aiMonths.get(m)?.cost ?? '0.00', aiEarned: aiMonths.get(m)?.net ?? '0.00',
+      aiMarkup: aiMonths.get(m)?.markup ?? null,
+      postsAiPaid: aiMonths.get(m)?.parts.posts.revenue ?? '0.00', postsAiCost: aiMonths.get(m)?.parts.posts.cost ?? '0.00',
+      postsAiEarned: aiMonths.get(m)?.parts.posts.net ?? '0.00',
     };
   });
 
@@ -160,7 +167,7 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
   rows.forEach((r, i) => { (r as typeof r & { withdrawn: string }).withdrawn = money(withdrawals[i]!); });
 
   const sum = (f: (r: (typeof rows)[number]) => string) => money(rows.reduce((s, r) => s.plus(f(r)), D(0)));
-  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned'] as const;
+  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned', 'aiPaid', 'aiUsage', 'aiEarned', 'postsAiPaid', 'postsAiCost', 'postsAiEarned'] as const;
   const totals = Object.fromEntries(moneyKeys.map((k) => [k, sum((r) => r[k])])) as Record<(typeof moneyKeys)[number], string>;
   const revenue = D(totals.revenue);
   return {
@@ -175,6 +182,7 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       netMarginPct: revenue.gt(0) ? D(totals.net).div(revenue).times(100).toFixed(1) : null,
       crmAiMarkup: D(totals.crmAiCost).gt(0) && D(totals.crmAiPaid).gt(0) ? D(totals.crmAiPaid).div(totals.crmAiCost).toFixed(2) : null,
       arpu: firstMonth.size ? money(revenue.div(firstMonth.size)) : null,
+      aiMarkup: D(totals.aiUsage).gt(0) && D(totals.aiPaid).gt(0) ? D(totals.aiPaid).div(totals.aiUsage).toFixed(2) : null,
     },
   };
 }

@@ -16,12 +16,13 @@ interface Month {
   spending: Spend; payers: number; newUsers: number; returned: number; left: number | null; arpu: string | null;
   crmUsersPerDay: number; contentUsersPerDay: number;
   crmAiPaid: string; crmAiCost: string; crmAiEarned: string; crmAiMarkup: string | null;
+  aiPaid: string; aiUsage: string; aiEarned: string; aiMarkup: string | null; postsAiPaid: string; postsAiCost: string; postsAiEarned: string;
 }
-type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'withdrawn';
+type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'aiPaid' | 'aiUsage' | 'aiEarned' | 'postsAiPaid' | 'postsAiCost' | 'postsAiEarned' | 'withdrawn';
 interface FinTable {
   months: Month[];
   balances?: Array<{ key: string; name: string; values: Array<string | null> }>;
-  totals: (Record<MoneyKey, string> & { spending: Spend; users: number; grossMarginPct: string | null; netMarginPct: string | null; crmAiMarkup: string | null; arpu: string | null }) | null;
+  totals: (Record<MoneyKey, string> & { spending: Spend; users: number; grossMarginPct: string | null; netMarginPct: string | null; crmAiMarkup: string | null; aiMarkup: string | null; arpu: string | null }) | null;
 }
 
 type Kind = 'money' | 'cost' | 'signed' | 'count' | 'pct' | 'ratio' | 'num';
@@ -66,6 +67,17 @@ const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
     ],
   },
   {
+    title: t('Earnings on AI'),
+    rows: [
+      { label: t('Customers paid for AI'), hint: t('CRM AI + AI posts, from their METRA balance'), kind: 'money', get: (m) => m.aiPaid, total: (tt) => tt.aiPaid },
+      { label: t('AI cost us'), hint: t('Tokens actually used (not top-ups)'), kind: 'cost', get: (m) => m.aiUsage, total: (tt) => tt.aiUsage },
+      { label: t('Net on AI'), kind: 'signed', style: 'total', get: (m) => m.aiEarned, total: (tt) => tt.aiEarned },
+      { label: t('Markup'), hint: t('Paid ÷ cost'), kind: 'ratio', style: 'sub', get: (m) => m.aiMarkup, total: (tt) => tt.aiMarkup },
+      { label: t('AI in CRM: net'), kind: 'signed', style: 'sub', get: (m) => m.crmAiEarned, total: (tt) => tt.crmAiEarned, hideIfZero: true },
+      { label: t('AI posts: net'), kind: 'signed', style: 'sub', get: (m) => m.postsAiEarned, total: (tt) => tt.postsAiEarned, hideIfZero: true },
+    ],
+  },
+  {
     title: t('Withdrawals'),
     rows: [
       { label: t('Withdrawn from TriBit'), hint: t('Moved to your wallet (transfers from TriBit)'), kind: 'money', get: (m) => m.withdrawn, total: (tt) => tt.withdrawn },
@@ -94,16 +106,6 @@ const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
       { label: t('Channels ($10/mo)'), kind: 'money', get: (m) => m.spending.channels, total: (tt) => tt.spending.channels },
       { label: t('Posts and images'), kind: 'money', get: (m) => m.spending.posts, total: (tt) => tt.spending.posts },
       { label: t('Boosts and reactions'), kind: 'money', get: (m) => m.spending.boosts, total: (tt) => tt.spending.boosts, hideIfZero: true },
-    ],
-  },
-  {
-    title: t('AI in CRM: markup'),
-    collapsed: true,
-    rows: [
-      { label: t('Customers paid for AI'), kind: 'money', get: (m) => m.crmAiPaid, total: (tt) => tt.crmAiPaid },
-      { label: t('OpenRouter cost'), kind: 'cost', get: (m) => m.crmAiCost, total: (tt) => tt.crmAiCost },
-      { label: t('Earned on AI'), kind: 'signed', style: 'total', get: (m) => m.crmAiEarned, total: (tt) => tt.crmAiEarned },
-      { label: t('Markup'), kind: 'ratio', style: 'sub', get: (m) => m.crmAiMarkup, total: (tt) => tt.crmAiMarkup },
     ],
   },
 ];

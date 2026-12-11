@@ -36,7 +36,7 @@ describe('Financial table (months as columns)', () => {
     }
     await ctx.sql`insert into metra_spend_daily (organization_id, day, kind, amount_usd, transactions, users) values
       (${org}, ${m(1)}, 'crm_ai_daily', '90', 3, 3), (${org}, ${m(1)}, 'channel_monthly', '20', 2, 1), (${org}, ${m(1)}, 'post_simple', '1', 20, 2)`;
-    await ctx.sql`insert into metra_ai_usage_daily (organization_id, day, surface, provider, model, calls, cost_usd) values (${org}, ${m(1)}, 'crm', '', 'm', 1, '30')`;
+    await ctx.sql`insert into metra_ai_usage_daily (organization_id, day, surface, provider, model, calls, cost_usd) values (${org}, ${m(1)}, 'crm', '', 'm', 1, '30'), (${org}, ${m(1)}, 'posts', 'xai', 'grok', 4, '0.5')`;
   });
   afterAll(async () => { await ctx.app.close(); await ctx.sql.end(); });
 
@@ -83,6 +83,20 @@ describe('Financial table (months as columns)', () => {
     expect(by(0)).toMatchObject({ payers: 1, newUsers: 0, returned: 1, left: null, partial: true });
     expect(by(1).spending).toMatchObject({ crmAi: '90.00', channels: '20.00', posts: '1.00' });
     expect(by(1)).toMatchObject({ crmAiPaid: '90.00', crmAiCost: '30.00', crmAiEarned: '60.00', crmAiMarkup: '3.00' });
+    // All AI: CRM AI 90 + posts 1 paid; 30 CRM cost + 0.5 posts cost.
+    expect(by(1)).toMatchObject({ aiPaid: '91.00', aiUsage: '30.50', aiEarned: '60.50', postsAiPaid: '1.00', postsAiCost: '0.50', postsAiEarned: '0.50' });
     expect(f.totals).toMatchObject({ users: 3, revenue: '400.00' });
+  });
+
+  it('earnings on AI for a period: paid for AI − AI cost, by part and provider', async () => {
+    const r = await c.get(`/api/overview/ai?preset=custom&from=${m(1)}&to=${addMonths(m(1), 1)}`);
+    expect(r.statusCode).toBe(200);
+    const a = r.json();
+    expect(a).toMatchObject({ revenue: '91.00', cost: '30.50', net: '60.50', markup: '2.98', costMissing: false });
+    expect(a.parts.crm).toMatchObject({ revenue: '90.00', cost: '30.00', net: '60.00', markup: '3.00' });
+    expect(a.parts.posts).toMatchObject({ revenue: '1.00', cost: '0.50', net: '0.50' });
+    expect(a.providers).toEqual([{ provider: 'OpenRouter', cost: '30.00' }, { provider: 'xAI', cost: '0.50' }]);
+    expect(a.months).toHaveLength(6);
+    expect(a.months.find((x: any) => x.month === ym(1))).toMatchObject({ revenue: '91.00', net: '60.50' });
   });
 });

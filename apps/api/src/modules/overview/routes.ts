@@ -7,6 +7,7 @@ import { badRequest } from '../../lib/errors';
 import { buildOverview } from './service';
 import { buildSummary } from './summary';
 import { buildFinTable } from './fintable';
+import { buildAiEconomics } from './aiEconomics';
 
 export default async function overviewRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.addHook('preHandler', app.requireAuth);
@@ -15,15 +16,24 @@ export default async function overviewRoutes(app: FastifyInstance, { db }: { db:
   /** The financial table: months as columns; money in, the four cost lines, profit, users, AI markup. */
   app.get('/fintable', async (req) => buildFinTable(db, req.auth!.organizationId));
 
-  app.get('/', async (req) => {
-    const q = z.object({ preset: z.enum(PERIOD_PRESETS).default('30d'), from: isoDate.optional(), to: isoDate.optional() }).parse(req.query);
+  const periodOf = (query: unknown) => {
+    const q = z.object({ preset: z.enum(PERIOD_PRESETS).default('30d'), from: isoDate.optional(), to: isoDate.optional() }).parse(query);
     const today = todayISO();
-    let period;
     try {
-      period = resolvePeriod(q.preset, today, { from: q.from, to: q.to });
+      return { period: resolvePeriod(q.preset, today, { from: q.from, to: q.to }), today };
     } catch {
       throw badRequest('Choose a valid custom period (from must be before to)');
     }
+  };
+
+  app.get('/', async (req) => {
+    const { period, today } = periodOf(req.query);
     return buildOverview(db, req.auth!.organizationId, period, today);
+  });
+
+  /** Earnings on AI: what customers paid for AI features vs what the AI providers charged. */
+  app.get('/ai', async (req) => {
+    const { period, today } = periodOf(req.query);
+    return buildAiEconomics(db, req.auth!.organizationId, period, today);
   });
 }
