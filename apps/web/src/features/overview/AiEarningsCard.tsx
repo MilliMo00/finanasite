@@ -25,7 +25,10 @@ export const useAiEconomics = (period: PeriodValue) => useQuery({
 
 const signed = (v: string) => { const n = Number(v); return n > 0 ? `+${formatMoney(n)}` : formatMoney(n); };
 const tone = (v: string) => (Number(v) < 0 ? 'text-negative' : Number(v) > 0 ? 'text-positive' : '');
-const monthName = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString(intlLocale, { month: 'short', year: '2-digit' });
+const monthName = (m: string) => {
+  const s = new Date(`${m}-01T00:00:00`).toLocaleDateString(intlLocale, { month: 'short', year: '2-digit' }).replace(/\s*г\.?$/, '');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 const pct = (cur: string, prev: string) => { const p = Number(prev), c = Number(cur); return p ? ((c - p) / Math.abs(p)) * 100 : null; };
 
 function Big({ label, value, hint, className }: { label: string; value: string; hint?: string; className?: string }) {
@@ -98,7 +101,7 @@ export function AiEarningsCard({ period }: { period: PeriodValue }) {
               <TBody>
                 {a.months.map((m) => (
                   <Tr key={m.month}>
-                    <Td className="capitalize">{monthName(m.month)}{m.partial && <span className="ml-1 text-[11px] text-ink-faint">({t('so far')})</span>}</Td>
+                    <Td>{monthName(m.month)}{m.partial && <span className="ml-1 text-[11px] text-ink-faint">({t('so far')})</span>}</Td>
                     <Td numeric>{Number(m.revenue) ? formatMoney(m.revenue) : '—'}</Td>
                     <Td numeric>{Number(m.cost) ? formatMoney(m.cost) : '—'}</Td>
                     <Td numeric className={cn('font-medium', tone(m.net))}>{Number(m.net) ? signed(m.net) : '—'}</Td>
