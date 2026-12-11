@@ -130,6 +130,8 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       aiMarkup: aiMonths.get(m)?.markup ?? null,
       postsAiPaid: aiMonths.get(m)?.parts.posts.revenue ?? '0.00', postsAiCost: aiMonths.get(m)?.parts.posts.cost ?? '0.00',
       postsAiEarned: aiMonths.get(m)?.parts.posts.net ?? '0.00',
+      rent: aiMonths.get(m)?.rent.revenue ?? '0.00', rentCharges: aiMonths.get(m)?.rent.charges ?? 0,
+      product: aiMonths.get(m)?.product ?? '0.00',
     };
   });
 
@@ -167,7 +169,7 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
   rows.forEach((r, i) => { (r as typeof r & { withdrawn: string }).withdrawn = money(withdrawals[i]!); });
 
   const sum = (f: (r: (typeof rows)[number]) => string) => money(rows.reduce((s, r) => s.plus(f(r)), D(0)));
-  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned', 'aiPaid', 'aiUsage', 'aiEarned', 'postsAiPaid', 'postsAiCost', 'postsAiEarned'] as const;
+  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned', 'aiPaid', 'aiUsage', 'aiEarned', 'postsAiPaid', 'postsAiCost', 'postsAiEarned', 'rent', 'product'] as const;
   const totals = Object.fromEntries(moneyKeys.map((k) => [k, sum((r) => r[k])])) as Record<(typeof moneyKeys)[number], string>;
   const revenue = D(totals.revenue);
   return {

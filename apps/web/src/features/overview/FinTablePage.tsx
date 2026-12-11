@@ -16,9 +16,9 @@ interface Month {
   spending: Spend; payers: number; newUsers: number; returned: number; left: number | null; arpu: string | null;
   crmUsersPerDay: number; contentUsersPerDay: number;
   crmAiPaid: string; crmAiCost: string; crmAiEarned: string; crmAiMarkup: string | null;
-  aiPaid: string; aiUsage: string; aiEarned: string; aiMarkup: string | null; postsAiPaid: string; postsAiCost: string; postsAiEarned: string;
+  aiPaid: string; aiUsage: string; aiEarned: string; aiMarkup: string | null; postsAiPaid: string; postsAiCost: string; postsAiEarned: string; rent: string; rentCharges: number; product: string;
 }
-type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'aiPaid' | 'aiUsage' | 'aiEarned' | 'postsAiPaid' | 'postsAiCost' | 'postsAiEarned' | 'withdrawn';
+type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'aiPaid' | 'aiUsage' | 'aiEarned' | 'postsAiPaid' | 'postsAiCost' | 'postsAiEarned' | 'rent' | 'product' | 'withdrawn';
 interface FinTable {
   months: Month[];
   balances?: Array<{ key: string; name: string; values: Array<string | null> }>;
@@ -67,7 +67,7 @@ const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
     ],
   },
   {
-    title: t('Earnings on AI'),
+    title: t('What the product earns'),
     rows: [
       { label: t('Customers paid for AI'), hint: t('CRM AI + AI posts, from their METRA balance'), kind: 'money', get: (m) => m.aiPaid, total: (tt) => tt.aiPaid },
       { label: t('AI cost us'), hint: t('Tokens actually used (not top-ups)'), kind: 'cost', get: (m) => m.aiUsage, total: (tt) => tt.aiUsage },
@@ -75,6 +75,9 @@ const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
       { label: t('Markup'), hint: t('Paid ÷ cost'), kind: 'ratio', style: 'sub', get: (m) => m.aiMarkup, total: (tt) => tt.aiMarkup },
       { label: t('AI in CRM: net'), kind: 'signed', style: 'sub', get: (m) => m.crmAiEarned, total: (tt) => tt.crmAiEarned, hideIfZero: true },
       { label: t('AI posts: net'), kind: 'signed', style: 'sub', get: (m) => m.postsAiEarned, total: (tt) => tt.postsAiEarned, hideIfZero: true },
+      { label: t('Platform rent'), hint: t('CRM numbers, bots, channels: no direct cost, all ours'), kind: 'signed', get: (m) => m.rent, total: (tt) => tt.rent },
+      { label: t('Rent charges'), kind: 'count', style: 'sub', get: (m) => m.rentCharges, total: (_, ms) => sumN(ms, (m) => m.rentCharges) },
+      { label: t('Earned on the product'), hint: t('Net on AI + platform rent'), kind: 'signed', style: 'total', get: (m) => m.product, total: (tt) => tt.product },
     ],
   },
   {

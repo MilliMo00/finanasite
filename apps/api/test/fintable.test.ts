@@ -84,6 +84,8 @@ describe('Financial table (months as columns)', () => {
     expect(by(1).spending).toMatchObject({ crmAi: '90.00', channels: '20.00', posts: '1.00' });
     expect(by(1)).toMatchObject({ crmAiPaid: '90.00', crmAiCost: '30.00', crmAiEarned: '60.00', crmAiMarkup: '3.00' });
     // All AI: CRM AI 90 + posts 1 paid; 30 CRM cost + 0.5 posts cost.
+    // Platform rent: 2 channel charges = 20; earned on the product = net on AI 60.50 + rent 20.
+    expect(by(1)).toMatchObject({ rent: '20.00', rentCharges: 2, product: '80.50' });
     expect(by(1)).toMatchObject({ aiPaid: '91.00', aiUsage: '30.50', aiEarned: '60.50', postsAiPaid: '1.00', postsAiCost: '0.50', postsAiEarned: '0.50' });
     expect(f.totals).toMatchObject({ users: 3, revenue: '400.00' });
   });
@@ -95,6 +97,8 @@ describe('Financial table (months as columns)', () => {
     expect(a).toMatchObject({ revenue: '91.00', cost: '30.50', net: '60.50', markup: '2.98', costMissing: false });
     expect(a.parts.crm).toMatchObject({ revenue: '90.00', cost: '30.00', net: '60.00', markup: '3.00' });
     expect(a.parts.posts).toMatchObject({ revenue: '1.00', cost: '0.50', net: '0.50' });
+    expect(a.rent).toMatchObject({ revenue: '20.00', charges: 2, parts: { channels: { revenue: '20.00', charges: 2 }, bots: { revenue: '0.00', charges: 0 } } });
+    expect(a.product).toBe('80.50');
     expect(a.providers).toEqual([{ provider: 'OpenRouter', cost: '30.00' }, { provider: 'xAI', cost: '0.50' }]);
     expect(a.months).toHaveLength(6);
     expect(a.months.find((x: any) => x.month === ym(1))).toMatchObject({ revenue: '91.00', net: '60.50' });
