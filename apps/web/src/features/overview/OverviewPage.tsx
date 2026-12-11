@@ -64,7 +64,9 @@ function kpiDetails(o: Overview) {
       </ul>
     </div>
   ) : null;
-  const monthly = top.some((e) => ['team', 'infrastructure'].includes(e.category.toLowerCase()));
+  // Only for short periods (e.g. 7 days): a month or longer already holds one round of monthly bills.
+  const days = (Date.parse(o.period.to) - Date.parse(o.period.from)) / 86_400_000 + 1;
+  const monthly = days < 28 && o.period.from.slice(8) !== '01' && top.some((e) => ['team', 'infrastructure'].includes(e.category.toLowerCase()));
   const period = range(o.period);
   return {
     revenue: <Breakdown rows={[
