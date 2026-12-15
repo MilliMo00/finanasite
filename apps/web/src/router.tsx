@@ -15,6 +15,7 @@ const page = <T extends Record<string, ComponentType>>(load: () => Promise<T>, n
 const IMPLEMENTED: Record<string, ComponentType> = {
   '/': page(() => import('@/features/overview/OverviewPage'), 'OverviewPage'),
   '/fintable': page(() => import('@/features/overview/FinTablePage'), 'FinTablePage'),
+  '/assistant': page(() => import('@/features/assistant/AssistantPage'), 'AssistantPage'),
   '/finance': page(() => import('@/features/finance/FinancePage'), 'FinancePage'),
   '/income': page(() => import('@/features/finance/IncomePage'), 'IncomePage'),
   '/expenses': page(() => import('@/features/finance/ExpensesPage'), 'ExpensesPage'),

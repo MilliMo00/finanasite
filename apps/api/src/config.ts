@@ -15,6 +15,8 @@ const schema = z.object({
   INTEGRATIONS_SECRET: z.string().min(32).optional(),
   /** Public base URL used to show webhook addresses (defaults to WEB_ORIGIN). */
   PUBLIC_URL: z.string().url().optional(),
+  /** Claude API key for the in-app finance assistant. Without it the assistant is off. */
+  ANTHROPIC_API_KEY: z.string().min(20).optional(),
 });
 
 export type Config = z.infer<typeof schema>;

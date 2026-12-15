@@ -9,6 +9,7 @@ import { AppError } from './lib/errors';
 import authPlugin from './plugins/auth';
 import authRoutes from './modules/auth/routes';
 import systemRoutes from './modules/system/routes';
+import assistantRoutes from './modules/assistant/routes';
 import integrationRoutes, { webhookRoutes } from './modules/integrations/routes';
 import multipart from '@fastify/multipart';
 import referenceRoutes from './modules/reference/routes';
@@ -97,6 +98,7 @@ export async function buildApp({ db, config }: { db: Db; config: Config }) {
   await app.register(alertRoutes, { prefix: '/api/alerts', db });
   await app.register(exportRoutes, { prefix: '/api/exports', db });
   await app.register(metraRoutes, { prefix: '/api/metra', db });
+  await app.register(assistantRoutes, { prefix: '/api/assistant', db, config });
 
   return app;
 }
