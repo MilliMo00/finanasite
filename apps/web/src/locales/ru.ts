@@ -2114,4 +2114,5 @@ export const ru: Record<string, string> = {
   "METRA data": "Данные METRA",
   "Moved to Metrics.": "Перенесено в «Метрики».",
   "Content and CRM, last 6 months: what customers spent from their METRA balance. Details: Metrics → CRM and Content.": "Контент и CRM за 6 месяцев: что клиенты потратили с баланса METRA. Подробнее: Метрики → CRM и Контент.",
+  "Active now": "Активны",
 };

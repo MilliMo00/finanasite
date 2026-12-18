@@ -104,13 +104,13 @@ export function SummaryTab({ period, m, go }: { period: PeriodValue; m: Metrics;
       <Block title={t('Users')} sub={t('Who pays for METRA, as of today')} onMore={() => go('users')}>
         {!u ? loading : <>
           <Tile label={t('Paying users in total')} value={int(u.totals.total)} hint={t('{0} sleeping · {1} gone', { 0: u.totals.sleeping, 1: u.totals.lost })} />
-          <Tile label={t('Active')} value={int(u.totals.active)} hint={t('paid in the last 30 days')} />
+          <Tile label={t('Active now')} value={int(u.totals.active)} hint={t('paid in the last 30 days')} />
           <Tile label={t('New in 30 days')} value={int(u.totals.newLast30)} hint={t('first payment')} />
           <Tile label={t('Returning')} value={int(u.totals.returning)} hint={t('paid in 2+ months')} />
         </>}
       </Block>
 
-      <div className="grid gap-5 xl:grid-cols-2 [&>*]:min-w-0">
+      <>
         {(['crm', 'content'] as const).map((dept) => (
           <Block key={dept} title={dept === 'crm' ? 'CRM' : t('Content')} accent={DEPT_COLOR[dept]} sub={t('Last 30 days')} onMore={() => go('departments')}>
             {!u ? loading : <>
@@ -126,7 +126,7 @@ export function SummaryTab({ period, m, go }: { period: PeriodValue; m: Metrics;
             </>}
           </Block>
         ))}
-      </div>
+      </>
 
       <Block title={t('Sign-ups')} sub={t('People who registered in the period and what they did after')} onMore={() => go('signups')}>
         {!m.available.signups ? <p className="col-span-full px-5 py-4 text-[13px] text-ink-subtle">{t('No sign-ups from METRA yet.')}</p> : <>
