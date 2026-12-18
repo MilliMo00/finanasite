@@ -14,6 +14,7 @@ import { RowMenu } from '@/features/finance/RowMenu';
 import { useDistributionPreview, usePartners, type Contribution, type Distribution, type DistributionCalc, type Partner } from './api';
 import { ProfitSplitSection } from '@/features/metra/MetraAnalytics';
 import { t, intlLocale } from '@/lib/i18n';
+import { PaybackCard } from './PaybackCard';
 
 const pct = (v: string | number) => `${Number(v).toLocaleString(intlLocale, { maximumFractionDigits: 4 })}%`;
 
@@ -268,6 +269,7 @@ export function PartnersPage() {
       {!!partners.length && Math.abs(s.activeShareTotal - 100) > 0.0001 && (
         <div className="mb-4"><Alert tone="warning">{t('Active partner shares add up to')} {pct(s.activeShareTotal)}{t(', not 100%. The rest of distributable profit stays in the company.')}</Alert></div>
       )}
+      <PaybackCard />
       <OwnersNow partners={partners} s={s} />
 
       <ProfitSplitSection />

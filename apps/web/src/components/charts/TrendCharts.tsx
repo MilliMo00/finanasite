@@ -74,3 +74,21 @@ export function CustomerGrowthChart({ data, bucket }: { data: Array<{ period: st
     </ResponsiveContainer>
   );
 }
+
+/** Payback: money put in vs net profit earned, both running totals; where earned crosses invested the business has paid back. */
+export function PaybackChart({ data }: { data: Array<{ period: string; invested: number; earned: number }> }) {
+  const fmt = axisDate('month');
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <LineChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
+        <CartesianGrid vertical={false} stroke={GRID} />
+        <XAxis dataKey="period" tickFormatter={fmt} {...axisProps} minTickGap={16} />
+        <YAxis tickFormatter={compact} {...axisProps} width={56} />
+        <ReferenceLine y={0} stroke="#94a3b8" />
+        <Tooltip content={<MoneyTooltip labelFormat={fmt} />} cursor={{ stroke: '#94a3b8', strokeDasharray: '3 3' }} />
+        <Line type="stepAfter" dataKey="invested" name={t('Invested')} stroke={SERIES.costs} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff' }} />
+        <Line type="linear" dataKey="earned" name={t('Earned since the start')} stroke={SERIES.profit} strokeWidth={2} dot={{ r: 3, strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff' }} />
+      </LineChart>
+    </ResponsiveContainer>
+  );
+}

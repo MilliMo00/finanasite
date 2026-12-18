@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { buildPayback } from './payback';
 import { z } from 'zod';
 import {
   contributionInputSchema, distributionInputSchema, distributionPaySchema, isoDate, partnerInputSchema,
@@ -123,6 +124,9 @@ export async function partnerRoutes(app: FastifyInstance, { db }: { db: Db }) {
       },
     };
   });
+
+  /** Payback: owners' contributions against the net profit earned since the start. */
+  app.get('/payback', async (req) => buildPayback(db, req.auth!.organizationId, todayISO()));
 
   // ---- Partners ---------------------------------------------------------------------
   const checkShares = async (tx: DbOrTx, org: string, share: number, active: boolean, exceptId?: string) => {
