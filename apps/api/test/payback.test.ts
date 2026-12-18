@@ -42,6 +42,7 @@ describe('payback', () => {
     expect(p).toMatchObject({ hasData: true, invested: '1500.00', earned: '650.00', position: '-850.00', paidBackPct: '43.3', paidBackIn: null, remaining: '850.00' });
     expect(p.pace).toBe('200.00'); // (−100 + 300 + 400) / 3
     expect(p.monthsLeft).toBe(5); // 850 / 200 → 4.25 → 5
+    expect(p.lastMonth).toMatchObject({ profit: '400.00', monthsLeft: 3 }); // 850 / 400 → 2.1 → 3
     expect(p.months[0]).toMatchObject({ invested: '1000.00', profit: '0.00', position: '-1000.00' });
     expect(p.months.at(-1)).toMatchObject({ profit: '50.00', cumInvested: '1500.00', position: '-850.00' });
 

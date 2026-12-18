@@ -2154,4 +2154,6 @@ export const ru: Record<string, string> = {
   "Both are running totals. Where the green line crosses the orange one, the investment is paid back.": "Обе линии — накопительный итог. Где зелёная пересечёт оранжевую, там вложения отбиты.",
   "Invested": "Вложили",
   "Minus / plus": "Минус / плюс",
+  "At the pace of {0} alone ({1}) — about {2} months.": "Если считать только по месяцу {0} ({1}) — примерно {2} мес.",
+  "{0} alone: {1}.": "Только {0}: {1}.",
 };

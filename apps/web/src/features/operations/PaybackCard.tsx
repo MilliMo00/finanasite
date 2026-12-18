@@ -10,7 +10,7 @@ import { intlLocale, t } from '@/lib/i18n';
 interface PaybackMonth { month: string; invested: string; revenue: string; costs: string; profit: string; cumInvested: string; cumProfit: string; position: string }
 type Payback = { hasData: false } | {
   hasData: true; invested: string; earned: string; distributed: string; position: string; paidBackPct: string | null; paidBackIn: string | null;
-  stillToPayThisMonth: string; positionAfterThisMonth: string; pace: string | null; paceMonths: string[]; remaining: string; monthsLeft: number | null; months: PaybackMonth[];
+  stillToPayThisMonth: string; positionAfterThisMonth: string; pace: string | null; paceMonths: string[]; remaining: string; monthsLeft: number | null; lastMonth: { month: string; profit: string; monthsLeft: number | null } | null; months: PaybackMonth[];
 };
 
 // Under the 'partners' key: recording a contribution or an expense refreshes it.
@@ -65,6 +65,11 @@ export function PaybackCard() {
                 <Alert tone="info">{t('Average net profit of the last {0} months: {1} a month. At this pace the rest ({2}) is paid back in about {3} months.', { 0: p.paceMonths.length, 1: formatMoney(n(p.pace)), 2: formatMoney(n(p.remaining)), 3: p.monthsLeft })}</Alert>
               ) : (
                 <Alert tone="warning">{t('Average net profit of the last {0} months: {1} a month. At this pace the investment is not being paid back yet.', { 0: p.paceMonths.length, 1: formatMoney(n(p.pace)) })}</Alert>
+              )}
+              {!done && p.lastMonth && p.paceMonths.length > 1 && (
+                <p className="mt-2 text-[12.5px] text-ink-muted">{p.lastMonth.monthsLeft !== null
+                  ? t('At the pace of {0} alone ({1}) — about {2} months.', { 0: monthName(p.lastMonth.month), 1: signed(n(p.lastMonth.profit)), 2: p.lastMonth.monthsLeft })
+                  : t('{0} alone: {1}.', { 0: monthName(p.lastMonth.month), 1: signed(n(p.lastMonth.profit)) })}</p>
               )}
             </div>
           </div>

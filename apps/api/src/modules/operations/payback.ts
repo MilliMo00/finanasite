@@ -66,7 +66,9 @@ export async function buildPayback(db: Db, org: string, today: string) {
   const closed = months.filter((r) => r.month < thisMonth).slice(-3);
   const pace = closed.length ? closed.reduce((s, r) => s.plus(r.profit), D(0)).div(closed.length) : null;
   const remaining = Decimal.max(cumInvested.minus(cumProfit), 0);
-  const monthsLeft = remaining.gt(0) && pace && pace.gt(0) ? remaining.div(pace).ceil().toNumber() : null;
+  const left = (perMonth: Decimal | null) => (remaining.gt(0) && perMonth && perMonth.gt(0) ? remaining.div(perMonth).ceil().toNumber() : null);
+  const monthsLeft = left(pace);
+  const last = closed.at(-1);
 
   // This month is not closed: what is still to be paid by its end (salaries, servers, …).
   const fm = await buildFreeMoney(db, org, today);
@@ -86,6 +88,8 @@ export async function buildPayback(db: Db, org: string, today: string) {
     paceMonths: closed.map((r) => r.month),
     remaining: money(remaining),
     monthsLeft,
+    /** The same at the pace of the last closed month alone. */
+    lastMonth: last ? { month: last.month, profit: last.profit, monthsLeft: left(D(last.profit)) } : null,
     months,
   };
 }
