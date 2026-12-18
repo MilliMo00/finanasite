@@ -9,6 +9,7 @@ import { formatMoney } from '@/lib/format';
 import { intlLocale, t } from '@/lib/i18n';
 import { useAiEconomics } from '@/features/overview/AiEarningsCard';
 import { useMetraUsers } from '@/features/metra/MetraUsers';
+import { useFreeMoney } from '@/features/overview/FreeMoney';
 import { DEPT_COLOR } from '@/features/metra/MetraAnalytics';
 import type { Metrics } from './api';
 
@@ -73,19 +74,23 @@ export function SummaryTab({ period, m, go }: { period: PeriodValue; m: Metrics;
   });
   const ai = useAiEconomics(period);
   const users = useMetraUsers();
+  const fm = useFreeMoney().data;
   const k = ov.data?.kpis, a = ai.data, u = users.data;
   const s = m.signups, tr = m.traffic;
   const loading = <div className="col-span-full p-5"><Skeleton className="h-16" /></div>;
 
   return (
     <div className="grid gap-5">
-      <Block title={t('Money')} sub={t('Top-ups through TriBit and every expense, for the period')}>
+      <Block cols={5} title={t('Money')} sub={t('Top-ups through TriBit and every expense, for the period')}>
         {!k ? loading : <>
           <Tile label={t('Top-ups')} value={formatMoney(k.revenue.value)} change={k.revenue.change} />
           <Tile label={t('Expenses')} value={formatMoney(k.expenses.value)} change={k.expenses.change} goodWhen="down" />
           <Tile label={t('Net profit')} value={signed(k.netProfit.value)} change={k.netProfit.change} tone={k.netProfit.value < 0 ? 'negative' : 'positive'}
             hint={k.profitMargin.status === 'ok' ? t('margin {0}%', { 0: k.profitMargin.value.toFixed(0) }) : undefined} />
           <Tile label={t('Cash on accounts')} value={k.cashBalance.status === 'ok' ? formatMoney(k.cashBalance.value) : '—'} hint={t('now, all accounts')} />
+          <Tile label={t('Free money')} value={fm ? formatMoney(Number(fm.free)) : '—'} tone={fm && Number(fm.free) < 0 ? 'negative' : undefined}
+            tip={t('Cash on accounts minus everything still to pay by the end of this month: salaries, servers, planned expenses, payouts. What is left can go to tests.')}
+            hint={fm ? t('this month after payments {0}', { 0: signed(Number(fm.monthAfterPayments)) }) : undefined} />
         </>}
       </Block>
 

@@ -8,12 +8,15 @@ import { buildOverview } from './service';
 import { buildSummary } from './summary';
 import { buildFinTable } from './fintable';
 import { buildAiEconomics } from './aiEconomics';
+import { buildFreeMoney } from './freeMoney';
 
 export default async function overviewRoutes(app: FastifyInstance, { db }: { db: Db }) {
   app.addHook('preHandler', app.requireAuth);
   /** Results since the first record, month by month (revenue → gross → before salaries → net). */
   app.get('/summary', async (req) => buildSummary(db, req.auth!.organizationId));
   /** The financial table: months as columns; money in, the four cost lines, profit, users, AI markup. */
+  /** Free money: cash now − what still has to be paid by the end of this month. */
+  app.get('/free-money', async (req) => buildFreeMoney(db, req.auth!.organizationId, todayISO()));
   app.get('/fintable', async (req) => buildFinTable(db, req.auth!.organizationId));
 
   const periodOf = (query: unknown) => {

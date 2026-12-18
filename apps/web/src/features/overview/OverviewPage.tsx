@@ -20,6 +20,7 @@ import { t, tName, intlLocale } from '@/lib/i18n';
 import { DepartmentsOverview } from '@/features/metra/MetraAnalytics';
 import { AiEarningsCard } from './AiEarningsCard';
 import { SummaryCard } from './SummaryCard';
+import { FreeMoneyKpi } from './FreeMoney';
 
 type Metric = { status: 'ok'; value: number; basis?: string } | { status: 'insufficient_data'; reason: string };
 interface Overview {
@@ -185,6 +186,7 @@ export function OverviewPage() {
             <KpiCard label={t('Cash Balance')} explanation={t('Money currently in all your active accounts and wallets, valued in USD at the latest exchange rates. Not affected by the period filter.')}
               value={metricValue(o.kpis.cashBalance, (n) => formatMoney(n))} insufficientData={o.kpis.cashBalance.status !== 'ok'} details={det!.cash}
               footnote={o.kpis.cashBalance.status !== 'ok' ? o.kpis.cashBalance.reason : t('today')} />
+            <FreeMoneyKpi />
             <KpiCard label={t('MRR')} explanation={t('Monthly Recurring Revenue: what all active subscriptions bring in per month (yearly plans count as 1/12). It shows predictable income.')}
               value={metricValue(o.kpis.mrr, (n) => formatMoney(n))} insufficientData={o.kpis.mrr.status !== 'ok'} details={det!.mrr}
               footnote={o.kpis.mrr.status !== 'ok' ? o.kpis.mrr.reason : o.kpis.mrr.basis === 'last 30 days' ? t('revenue of the last 30 days (METRA top-ups)') : t('today')} />

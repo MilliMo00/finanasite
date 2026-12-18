@@ -17,6 +17,7 @@ import { useFinanceMutation } from '@/features/finance/api';
 import { RowMenu } from '@/features/finance/RowMenu';
 import { useMarketing } from '@/features/operations/api';
 import { CostAreaBreakdown, CostAreaKpis } from '@/features/operations/CostAreaSections';
+import { FreeMoneyKpi } from '@/features/overview/FreeMoney';
 import { useStrategy, type Outcome, type Strategy, type StrategyResult } from './api';
 import { OUTCOME, ResultDialog, STRATEGY_STATUS, StrategyDialog } from './StrategyDialogs';
 
@@ -241,7 +242,8 @@ export function MarketingPage() {
       <PageHeader title={t('Marketing')} description={t('Strategies we tried and want to try: what each cost, where we buy it, and what it brought over time.')}
         actions={canWrite && <Button onClick={add}><Plus className="size-4" />{t('Add strategy')}</Button>} />
 
-      <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+        <FreeMoneyKpi label="Free for tests" />
         <KpiCard label={t('Trying now')} explanation={t('Strategies with the status "Trying now".')} value={tt.active} footnote={t('{0} planned', { 0: tt.planned })} />
         <KpiCard label={t('Spent on strategies')} explanation={t('All paid expenses linked to a strategy, since the start.')} value={formatMoney(tt.spend)} />
         <KpiCard label={t('Sign-ups noted')} explanation={t('Sign-ups you noted on the strategies (all time).')} value={int(tt.signups)} footnote={tt.paying ? t('{0} started paying', { 0: tt.paying }) : undefined} />
