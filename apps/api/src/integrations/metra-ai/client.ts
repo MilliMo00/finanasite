@@ -14,6 +14,13 @@ export interface MetraExport {
   post_ai_daily: Array<{ date: string; provider: string; model: string; request_type: string; calls: number; tokens: number; cost_usd: string }>;
   crm_available: boolean;
   crm_ai_daily: Array<{ date: string; model: string; calls: number | null; cost_usd: string }>;
+  /** Added 17-Dec-2026; absent on an older METRA. deposited / active_* are as of the request. */
+  signups_daily?: Array<{ date: string; signups: number; deposited: number; active_deposited: number; active_without_deposit: number }>;
+  /** Added 17-Dec-2026; absent on an older METRA. The Traffic section, all teams; *_usd are decimal strings. */
+  traffic_daily?: Array<{
+    date: string; clicks: number; subscriptions: number; unsubscribes: number; bot_starts: number;
+    registrations: number; first_deposits: number; redeposits: number; fd_revenue_usd: string; rd_revenue_usd: string;
+  }>;
 }
 
 export class MetraError extends Error {

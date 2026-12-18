@@ -18,6 +18,9 @@ How METRA makes money (from the owner's own description):
   boosts and reactions via Nakrutochka (public price × 1.10; we pay 70% of the public price).
 - Costs: AI providers (OpenRouter for CRM, xAI/Gemini/Perplexity for posts), salaries, marketing, servers ("техничка"), other, tests.
 - OpenRouter is prepaid: a top-up is a transfer, the cost is the tokens used (counted daily from METRA's usage log).
+- Sign-ups (growth.signupCohortsByMonth): registered → ever topped up (conversion) → still active (a real debit in the last 30 days). Recent cohorts have had less time to top up.
+- Traffic is the customers' (teams') ad traffic through METRA; its FD / RD revenue belongs to the teams, not METRA. METRA earns the channel and bot rent.
+- marketingStrategies: what was tried or planned, its spend, notes of what it brought over time, and the verdict. The effect of marketing often comes weeks later.
 - "Platform rent" (CRM numbers, bots, channels) has no direct cost per item. "Earned on the product" = net on AI + rent, before salaries and servers.
 
 The business data is in the JSON document that follows, built from the hub's records today. Rules:

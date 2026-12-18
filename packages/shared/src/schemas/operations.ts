@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BILLING_INTERVALS, CAMPAIGN_STATUSES, EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, PAYMENT_METHODS, PROJECT_STATUSES } from '../enums';
+import { BILLING_INTERVALS, CAMPAIGN_OUTCOMES, CAMPAIGN_STATUSES, EMPLOYEE_STATUSES, EMPLOYMENT_TYPES, PAYMENT_METHODS, PROJECT_STATUSES } from '../enums';
 import { currencyCode, isoDate, optionalText, positiveDecimalString } from './common';
 
 const optUuid = z.string().uuid().optional().nullable();
@@ -19,9 +19,30 @@ export const campaignInputSchema = z
     startOn: optDate,
     endOn: optDate,
     budgetUsd: optAmount,
-    notes: optionalText(),
+    notes: optionalText(10000),
+    links: z.array(z.object({
+      label: optionalText(200),
+      url: z.string().trim().min(1).max(2000).refine((u) => /^https?:\/\/\S+$/i.test(u), 'Not a valid link (https://…)'),
+    })).max(30).default([]),
+    outcome: z.enum(CAMPAIGN_OUTCOMES).optional().nullable(),
+    conclusion: optionalText(10000),
   })
   .refine(datesInOrder('startOn', 'endOn'), { message: 'Ends before it starts', path: ['endOn'] });
+
+const optCount = z.coerce.number().int('Whole number').min(0, 'Not negative').max(100_000_000).optional().nullable()
+  .or(z.literal('').transform(() => null));
+
+/** What a strategy brought, noted when seen. At least one number or a note. */
+export const campaignResultInputSchema = z
+  .object({
+    observedOn: isoDate,
+    audience: optCount,
+    signups: optCount,
+    paying: optCount,
+    revenueUsd: optAmount,
+    note: optionalText(5000),
+  })
+  .refine((v) => v.audience != null || v.signups != null || v.paying != null || v.revenueUsd != null || !!v.note, { message: 'Fill in a number or a note', path: ['note'] });
 
 export const contentProjectInputSchema = z
   .object({

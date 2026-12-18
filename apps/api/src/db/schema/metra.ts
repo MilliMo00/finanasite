@@ -67,3 +67,48 @@ export const metraAiUsageDaily = pgTable(
   },
   (t) => [uniqueIndex('metra_ai_org_day_uq').on(t.organizationId, t.day, t.surface, t.provider, t.model, t.requestType)],
 );
+
+/**
+ * METRA sign-ups per registration day (admins / support excluded): how many registered, how many of
+ * them ever topped up, how many are still active now (a real debit in the last 30 days) with / without
+ * a top-up. The last three are "as of the last sync", so the whole history is re-read once a day.
+ */
+export const metraSignupsDaily = pgTable(
+  'metra_signups_daily',
+  {
+    id: pk(),
+    organizationId: orgRef(),
+    day: date('day').notNull(),
+    signups: integer('signups').notNull(),
+    deposited: integer('deposited').notNull(),
+    activeDeposited: integer('active_deposited').notNull(),
+    activeWithoutDeposit: integer('active_without_deposit').notNull(),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex('metra_signups_org_day_uq').on(t.organizationId, t.day)],
+);
+
+/**
+ * METRA's Traffic section per day, all teams: the customers' own ad traffic (clicks on their landings,
+ * joins of their channels, bot starts) and the conversions they report (registrations, first deposits,
+ * redeposits with the revenue in USD). That revenue is the teams' money, not METRA's.
+ */
+export const metraTrafficDaily = pgTable(
+  'metra_traffic_daily',
+  {
+    id: pk(),
+    organizationId: orgRef(),
+    day: date('day').notNull(),
+    clicks: integer('clicks').notNull(),
+    subscriptions: integer('subscriptions').notNull(),
+    unsubscribes: integer('unsubscribes').notNull(),
+    botStarts: integer('bot_starts').notNull(),
+    registrations: integer('registrations').notNull(),
+    firstDeposits: integer('first_deposits').notNull(),
+    redeposits: integer('redeposits').notNull(),
+    fdRevenueUsd: reportingCol('fd_revenue_usd').notNull(),
+    rdRevenueUsd: reportingCol('rd_revenue_usd').notNull(),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex('metra_traffic_org_day_uq').on(t.organizationId, t.day)],
+);

@@ -5,7 +5,8 @@ import { buildFinTable } from '../overview/fintable';
 import { buildAiEconomics } from '../overview/aiEconomics';
 import { buildMetraUsers } from '../metra/users';
 import { buildForecast } from '../planning/forecast';
-import { accountBalances } from '../finance/ledger';
+import { accountBalances, expenseRowCond, signedExpenseUsd } from '../finance/ledger';
+import { buildMetrics } from '../growth/metrics';
 
 /**
  * Everything the assistant knows about the business, as one JSON document built from the hub's
@@ -14,7 +15,7 @@ import { accountBalances } from '../finance/ledger';
 export async function buildSnapshot(db: Db, org: string, today = todayISO()) {
   const lastMonth = { from: addMonths(startOfMonth(today), -1), to: addMonths(startOfMonth(today), 0) };
   lastMonth.to = new Date(Date.parse(lastMonth.to) - 86_400_000).toISOString().slice(0, 10);
-  const [fin, aiThisMonth, aiLastMonth, ai30, users, forecast, accounts, team, partners, recurring] = await Promise.all([
+  const [fin, aiThisMonth, aiLastMonth, ai30, users, forecast, accounts, team, partners, recurring, growth, strategies] = await Promise.all([
     buildFinTable(db, org, today),
     buildAiEconomics(db, org, resolvePeriod('month', today), today),
     buildAiEconomics(db, org, lastMonth, today),
@@ -36,6 +37,14 @@ export async function buildSnapshot(db: Db, org: string, today = todayISO()) {
              r.next_payment_on::text as next_payment_on, c.name as category
         from recurring_expenses r left join categories c on c.id = r.category_id
        where r.organization_id = ${org} and r.deleted_at is null order by r.name`),
+    buildMetrics(db, org, resolvePeriod('30d', today), today),
+    db.execute<Record<string, unknown>>(sql`
+      select c.name, c.platform as channel, c.status, c.start_on::text, c.end_on::text, c.budget_usd::text as budget, c.notes as strategy,
+             c.outcome, c.conclusion,
+             (select coalesce(sum(${signedExpenseUsd}), 0)::text from expenses e where e.campaign_id = c.id and ${expenseRowCond}) as spent_usd,
+             (select json_agg(json_build_object('on', r.observed_on, 'audience', r.audience, 'signups', r.signups, 'paying', r.paying, 'revenue', r.revenue_usd, 'note', r.note) order by r.observed_on)
+                from campaign_results r where r.campaign_id = c.id and r.deleted_at is null) as results
+        from campaigns c where c.organization_id = ${org} and c.deleted_at is null order by c.start_on desc nulls last`),
   ]);
   const ai = ({ period, revenue, cost, net, markup, parts, rent, boosts, product, providers }: Awaited<ReturnType<typeof buildAiEconomics>>) =>
     ({ period, paidForAi: revenue, aiCost: cost, netOnAi: net, aiMarkup: markup, aiParts: parts, platformRent: rent, boosts, earnedOnProduct: product, aiCostByProvider: providers });
@@ -49,6 +58,14 @@ export async function buildSnapshot(db: Db, org: string, today = todayISO()) {
     productEarnings: { thisMonth: ai(aiThisMonth), lastMonth: ai(aiLastMonth), last30Days: ai(ai30), byMonth: aiThisMonth.months },
     users: { totals: users.totals, departments: users.departments, dailyLast60: users.daily, aiModelsLast30Days: users.models },
     accounts: accounts.filter((a) => a.isActive).map((a) => ({ name: a.name, type: a.type, currency: a.currency, balance: a.balance, balanceUsd: a.balanceUsd })),
+    growth: {
+      note: 'From METRA: sign-ups by registration day (deposited / active are as of the last sync), and the teams\' traffic (their revenue is theirs; METRA earns the channel and bot rent).',
+      available: growth.available,
+      last30Days: { signups: growth.signups.current, previous30Days: growth.signups.previous, newPayingUsers: growth.signups.firstPayments, traffic: growth.traffic.current, metraRentFromTrafficTools: growth.traffic.metraEarns.current },
+      signupCohortsByMonth: growth.signups.cohorts,
+      trafficByMonth: growth.traffic.byMonth,
+    },
+    marketingStrategies: [...strategies],
     team: [...team],
     partners: [...partners],
     recurringExpenses: [...recurring],

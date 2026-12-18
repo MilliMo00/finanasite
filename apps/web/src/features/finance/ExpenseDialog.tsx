@@ -140,7 +140,7 @@ export function ExpenseDialog({ open, onOpenChange, expense, defaults }: {
         )}
         <PaymentMethodField value={v.paymentMethod} onChange={(x) => f.set('paymentMethod', x)} error={errors.paymentMethod} />
         <Field label={t('Responsible person')} error={errors.responsiblePerson}>{(p) => <Input {...p} {...f.bind('responsiblePerson')} />}</Field>
-        {!!ref_?.campaigns.length && <SimpleSelect label={t('Marketing campaign')} value={v.campaignId} onChange={(x) => f.set('campaignId', x)} options={ref_.campaigns} />}
+        {!!ref_?.campaigns.length && <SimpleSelect label={t('Marketing strategy')} value={v.campaignId} onChange={(x) => f.set('campaignId', x)} options={ref_.campaigns} />}
         {!!ref_?.contentProjects.length && <SimpleSelect label={t('Content project')} value={v.contentProjectId} onChange={(x) => f.set('contentProjectId', x)} options={ref_.contentProjects} />}
         {!!ref_?.employees.length && <SimpleSelect label={t('Team member paid')} value={v.employeeId} onChange={(x) => f.set('employeeId', x)} options={ref_.employees} />}
 

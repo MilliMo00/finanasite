@@ -5,6 +5,7 @@ import { monthList } from '../reports/statements';
 import { accountFlowsSql, expenseRowCond, feeUsd, revenueRowCond, signedExpenseUsd, signedRevenueUsd } from '../finance/ledger';
 import { latestRates } from '../../lib/fx';
 import { aiByMonth } from './aiEconomics';
+import { signupsByMonth, trafficByMonth } from '../growth/metrics';
 
 /**
  * METRA's financial table: one column per month since the first record, the rows a prepaid
@@ -68,8 +69,8 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       select to_char(day, 'YYYY-MM') as m, sum(cost_usd)::text as cost from metra_ai_usage_daily where organization_id = ${org} and surface = 'crm' group by 1`),
   ]);
 
-  const aiMonths = await aiByMonth(db, org, '1900-01-01', today);
-  const keys = [...new Set([...rev.map((r) => r.m), ...exp.map((r) => r.m), ...tops.map((r) => r.m)])].sort();
+  const [aiMonths, signupMonths, trafficMonths] = await Promise.all([aiByMonth(db, org, '1900-01-01', today), signupsByMonth(db, org), trafficByMonth(db, org)]);
+  const keys = [...new Set([...rev.map((r) => r.m), ...exp.map((r) => r.m), ...tops.map((r) => r.m), ...signupMonths.keys(), ...trafficMonths.keys()])].sort();
   if (!keys.length) return { months: [], totals: null };
   const now = today.slice(0, 7);
   const months = monthList(keys[0]!, keys.at(-1)! > now ? keys.at(-1)! : now).map((m) => m.slice(0, 7));
@@ -132,6 +133,18 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       postsAiEarned: aiMonths.get(m)?.parts.posts.net ?? '0.00',
       rent: aiMonths.get(m)?.rent.revenue ?? '0.00', rentCharges: aiMonths.get(m)?.rent.charges ?? 0,
       product: aiMonths.get(m)?.product ?? '0.00',
+      // Sign-ups by registration month (METRA): how many, how many of them topped up, still active now.
+      signups: signupMonths.get(m)?.signups ?? null,
+      signupsDeposited: signupMonths.get(m)?.deposited ?? null,
+      signupConversionPct: signupMonths.get(m)?.conversionPct ?? null,
+      signupsActive: signupMonths.has(m) ? signupMonths.get(m)!.activeDeposited + signupMonths.get(m)!.activeWithoutDeposit : null,
+      // The teams' traffic through METRA (their clicks, joins, conversions and revenue).
+      trafficClicks: trafficMonths.get(m)?.clicks ?? null,
+      trafficSubscriptions: trafficMonths.get(m)?.netSubscriptions ?? null,
+      trafficRegistrations: trafficMonths.get(m)?.registrations ?? null,
+      trafficFirstDeposits: trafficMonths.get(m)?.firstDeposits ?? null,
+      trafficTeamRevenue: trafficMonths.get(m)?.teamRevenue ?? null,
+      rentChannelsBots: money(sp([...SPEND.channels!, ...SPEND.bots!])),
     };
   });
 
@@ -169,7 +182,7 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
   rows.forEach((r, i) => { (r as typeof r & { withdrawn: string }).withdrawn = money(withdrawals[i]!); });
 
   const sum = (f: (r: (typeof rows)[number]) => string) => money(rows.reduce((s, r) => s.plus(f(r)), D(0)));
-  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned', 'aiPaid', 'aiUsage', 'aiEarned', 'postsAiPaid', 'postsAiCost', 'postsAiEarned', 'rent', 'product'] as const;
+  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned', 'aiPaid', 'aiUsage', 'aiEarned', 'postsAiPaid', 'postsAiCost', 'postsAiEarned', 'rent', 'product', 'rentChannelsBots'] as const;
   const totals = Object.fromEntries(moneyKeys.map((k) => [k, sum((r) => r[k])])) as Record<(typeof moneyKeys)[number], string>;
   const revenue = D(totals.revenue);
   return {
@@ -180,6 +193,20 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       ...totals,
       spending: Object.fromEntries(Object.keys(SPEND).map((k) => [k, sum((r) => r.spending[k]!)])),
       users: firstMonth.size,
+      ...(() => {
+        const sg = [...signupMonths.values()], tr = [...trafficMonths.values()];
+        const signups = sg.reduce((a, x) => a + x.signups, 0), deposited = sg.reduce((a, x) => a + x.deposited, 0);
+        return {
+          signups: sg.length ? signups : null, signupsDeposited: sg.length ? deposited : null,
+          signupConversionPct: signups ? ((deposited / signups) * 100).toFixed(1) : null,
+          signupsActive: sg.length ? sg.reduce((a, x) => a + x.activeDeposited + x.activeWithoutDeposit, 0) : null,
+          trafficClicks: tr.length ? tr.reduce((a, x) => a + x.clicks, 0) : null,
+          trafficSubscriptions: tr.length ? tr.reduce((a, x) => a + x.netSubscriptions, 0) : null,
+          trafficRegistrations: tr.length ? tr.reduce((a, x) => a + x.registrations, 0) : null,
+          trafficFirstDeposits: tr.length ? tr.reduce((a, x) => a + x.firstDeposits, 0) : null,
+          trafficTeamRevenue: tr.length ? money(tr.reduce((a, x) => a.plus(x.teamRevenue), D(0))) : null,
+        };
+      })(),
       grossMarginPct: revenue.gt(0) ? D(totals.gross).div(revenue).times(100).toFixed(1) : null,
       netMarginPct: revenue.gt(0) ? D(totals.net).div(revenue).times(100).toFixed(1) : null,
       crmAiMarkup: D(totals.crmAiCost).gt(0) && D(totals.crmAiPaid).gt(0) ? D(totals.crmAiPaid).div(totals.crmAiCost).toFixed(2) : null,

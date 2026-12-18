@@ -63,7 +63,7 @@ export function PlannedDialog({ open, onOpenChange, item, defaultDueOn }: { open
           options={(ref_?.departments ?? []).filter((d) => !d.isArchived || d.id === v.departmentId)} tip={t('Counts toward this department\'s budget as committed spending.')} />
         <VendorField ref_={ref_} vendorId={v.vendorId} vendorName={v.vendorName} errors={errors}
           onChange={(vendorId, vendorName) => f.setValues({ ...v, vendorId, vendorName })} />
-        {!!ref_?.campaigns.length && <SimpleSelect label={t('Marketing campaign')} value={v.campaignId} onChange={(x) => f.set('campaignId', x)} options={ref_.campaigns} />}
+        {!!ref_?.campaigns.length && <SimpleSelect label={t('Marketing strategy')} value={v.campaignId} onChange={(x) => f.set('campaignId', x)} options={ref_.campaigns} />}
         {!!ref_?.contentProjects.length && <SimpleSelect label={t('Content project')} value={v.contentProjectId} onChange={(x) => f.set('contentProjectId', x)} options={ref_.contentProjects} />}
         <Field label={t('Notes')} className="sm:col-span-2" error={errors.notes}>{(p) => <Textarea {...p} rows={2} {...f.bind('notes')} />}</Field>
         <button type="submit" hidden />

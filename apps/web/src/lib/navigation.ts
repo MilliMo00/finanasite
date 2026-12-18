@@ -1,6 +1,6 @@
 import {
   BarChart3, Boxes, Briefcase, CalendarClock, CalendarRange, Clapperboard, FileText, Gauge, Handshake, LineChart,
-  Contact, Megaphone, PiggyBank, Plug, Receipt, Repeat, Server, Settings, Sparkles, Table2, TrendingUp, Users, Wallet, type LucideIcon,
+  Activity, Contact, Megaphone, PiggyBank, Plug, Receipt, Repeat, Server, Settings, Sparkles, Table2, TrendingUp, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { t } from '@/lib/i18n';
 
@@ -38,6 +38,13 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: t('Growth'),
+    items: [
+      { path: '/metrics', label: t('Metrics'), icon: Activity, phase: 7, description: t('Sign-ups and how many start paying and stay, and the traffic the teams run through METRA.') },
+      { path: '/marketing', label: t('Marketing'), icon: Megaphone, phase: 5, description: t('Strategies we tried and want to try: what each cost, where we buy it, and what it brought over time.') },
+    ],
+  },
+  {
     label: t('Money'),
     items: [
       { path: '/income', label: t('Income'), icon: TrendingUp, phase: 2, description: t('Every payment received from customers, including refunds.') },
@@ -70,7 +77,6 @@ export const NAV: NavGroup[] = [
       { path: '/products', label: t('Products'), icon: Boxes, phase: 4, hidden: true, description: t('Revenue, customers and profitability per product.') },
       { path: '/planned', label: t('Planned Expenses'), icon: CalendarClock, phase: 3, description: t('Future costs you expect to pay. They never affect actual profit until paid.') },
       { path: '/budgets', label: t('Budgets'), icon: PiggyBank, phase: 3, description: t('Monthly spending limits per department compared with actual spending.') },
-      { path: '/marketing', label: t('Marketing'), icon: Megaphone, phase: 5, description: t('Campaigns, ad spend, acquired customers and return on investment.') },
       { path: '/content', label: t('Content Production'), icon: Clapperboard, phase: 5, description: t('Content projects, creators and production costs.') },
       { path: '/integrations', label: t('Integrations'), icon: Plug, phase: 1, description: t('Connections to external systems. The app works fully without them.') },
       { path: '/settings', label: t('Settings'), icon: Settings, phase: 1, description: t('Your profile, organization and audit history.') },

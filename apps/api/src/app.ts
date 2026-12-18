@@ -20,6 +20,7 @@ import cryptoRoutes from './modules/finance/crypto';
 import attachmentRoutes from './modules/finance/attachments';
 import importRoutes from './modules/imports/routes';
 import overviewRoutes from './modules/overview/routes';
+import metricsRoutes from './modules/growth/metrics';
 import recurringRoutes from './modules/planning/recurring';
 import plannedRoutes, { calendarRoutes } from './modules/planning/planned';
 import budgetRoutes from './modules/planning/budgets';
@@ -77,6 +78,7 @@ export async function buildApp({ db, config }: { db: Db; config: Config }) {
   await app.register(attachmentRoutes, { prefix: '/api/attachments', db });
   await app.register(importRoutes, { prefix: '/api/imports', db });
   await app.register(overviewRoutes, { prefix: '/api/overview', db });
+  await app.register(metricsRoutes, { prefix: '/api/metrics', db });
   await app.register(recurringRoutes, { prefix: '/api/recurring', db });
   await app.register(plannedRoutes, { prefix: '/api/planned', db });
   await app.register(calendarRoutes, { prefix: '/api/calendar', db });

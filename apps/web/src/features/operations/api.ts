@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { qs } from '@/features/finance/api';
+import type { Strategy } from '@/features/growth/api';
 
 type Named = { name: string; value: number };
 export interface CostArea {
@@ -14,13 +15,9 @@ export interface CostArea {
   upcomingUsd: number;
   monthBudget: { month: string; budget: number | null; actual: number; committed: number; remaining: number | null } | null;
 }
-export interface Campaign {
-  id: string; name: string; platform: string | null; status: string; startOn: string | null; endOn: string | null; budgetUsd: number | null; notes: string | null;
-  spend: number; acquired: number; paying: number; revenue: number; budgetUsedPct: number | null; cac: number | null; roas: number | null; roiPct: number | null;
-}
 export interface Marketing extends CostArea {
-  campaigns: Campaign[];
-  campaignTotals: { spend: number; revenue: number; acquired: number; roas: number | null; cac: number | null };
+  campaigns: Strategy[];
+  campaignTotals: { spend: number; signups: number; paying: number; revenue: number; costPerSignup: number | null; roas: number | null; active: number; planned: number; worked: number; didNotWork: number };
   byPlatform: Named[]; newCustomersBySource: Named[];
 }
 export interface ContentProject {

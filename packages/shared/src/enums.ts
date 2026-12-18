@@ -74,6 +74,8 @@ export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
 
 export const CAMPAIGN_STATUSES = ['draft', 'active', 'paused', 'completed', 'cancelled'] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
+export const CAMPAIGN_OUTCOMES = ['worked', 'did_not_work', 'unclear'] as const;
+export type CampaignOutcome = (typeof CAMPAIGN_OUTCOMES)[number];
 
 export const PROJECT_STATUSES = ['planned', 'in_progress', 'completed', 'cancelled'] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];

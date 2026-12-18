@@ -12,9 +12,9 @@ import { formatDate, formatMoney, formatPercent } from '@/lib/format';
 import { useMe } from '@/features/auth/useAuth';
 import { useFinanceMutation } from '@/features/finance/api';
 import { RowMenu } from '@/features/finance/RowMenu';
-import { useContent, useInfrastructure, useMarketing, type Campaign, type ContentProject } from './api';
+import { useContent, useInfrastructure, type ContentProject } from './api';
 import { CostAreaBreakdown, CostAreaKpis, VendorsAndUpcoming } from './CostAreaSections';
-import { CampaignDialog, ProjectDialog } from './GrowthDialogs';
+import { ProjectDialog } from './GrowthDialogs';
 import { OpenRouterCard } from '@/features/metra/OpenRouterCard';
 import { t } from '@/lib/i18n';
 
@@ -34,88 +34,6 @@ const BarBudget = ({ pct }: { pct: number | null }) => pct === null ? <span clas
     <div className="h-1.5 rounded-full bg-surface-muted"><div className={cn('h-1.5 rounded-full', pct > 100 ? 'bg-negative' : 'bg-brand-600')} style={{ width: `${Math.min(100, pct)}%` }} /></div>
   </div>
 );
-
-export function MarketingPage() {
-  const canWrite = useCanWrite();
-  const { period, setPeriod, range } = usePeriod();
-  const q = useMarketing(range);
-  const [editing, setEditing] = useState<Campaign | null>(null);
-  const [open, setOpen] = useState(false);
-  const [deleting, setDeleting] = useState<Campaign | null>(null);
-  const del = useFinanceMutation((id: string) => api.delete(`/campaigns/${id}`));
-  if (q.isPending) return <PageLoader />;
-  const r = q.data!;
-  const tt = r.campaignTotals;
-  return (
-    <>
-      <PageHeader title={t('Marketing')} description={t('Advertising, influencers, affiliates, agencies, SEO and tools — what was spent and what each campaign brought back.')}
-        actions={canWrite && <Button onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" />{t('Add campaign')}</Button>} />
-      <Toolbar period={period} setPeriod={setPeriod} fetching={q.isFetching} />
-      <CostAreaKpis r={r} definition={t('Marketing = expenses in the Marketing department or category, or linked to a campaign.')}
-        extra={<KpiCard label={t('Campaign ROAS')} explanation={t('Return on ad spend across all campaigns (lifetime): revenue from customers acquired by campaigns ÷ campaign spend.')}
-          value={tt.roas === null ? '—' : `${tt.roas.toFixed(2)}×`} insufficientData={tt.roas === null} footnote={tt.roas === null ? undefined : t('{0} customers acquired', { 0: tt.acquired })} />} />
-      <CostAreaBreakdown r={r} title={t('Marketing')} />
-
-      <Card className="mb-5">
-        <CardHeader title={t('Campaigns')} tip={t('Lifetime results per campaign. Spend = paid expenses linked to the campaign. Revenue = everything paid by customers acquired through it. CAC = spend ÷ customers; ROAS = revenue ÷ spend; ROI = (revenue − spend) ÷ spend.')} />
-        {!r.campaigns.length ? (
-          <EmptyState title={t('No campaigns yet')} description={t('Create a campaign, then pick it on the expenses it caused and on the customers it brought.')}
-            action={canWrite && <Button onClick={() => { setEditing(null); setOpen(true); }}><Plus className="size-4" />{t('Add campaign')}</Button>} />
-        ) : (
-          <Table>
-            <THead><tr><Th>{t('Campaign')}</Th><Th>{t('Status')}</Th><Th numeric>{t('Spend')}</Th><Th>{t('Budget used')}</Th><Th numeric>{t('Customers')}</Th><Th numeric>{t('Revenue')}</Th><Th numeric>{t('CAC')}</Th><Th numeric>{t('ROAS')}</Th><Th numeric>{t('ROI')}</Th><Th className="w-10" /></tr></THead>
-            <TBody>
-              {r.campaigns.map((c) => (
-                <Tr key={c.id}>
-                  <Td>
-                    <div className="font-medium">{c.name}</div>
-                    <div className="text-xs text-ink-subtle">{[c.platform, c.startOn && `${formatDate(c.startOn)}${c.endOn ? ` – ${formatDate(c.endOn)}` : ''}`].filter(Boolean).join(' · ') || '—'}</div>
-                  </Td>
-                  <Td><StatusBadge status={c.status} /></Td>
-                  <Td numeric>{formatMoney(c.spend)}</Td>
-                  <Td><BarBudget pct={c.budgetUsedPct} /></Td>
-                  <Td numeric>{c.acquired}{c.acquired > 0 && <div className="text-xs text-ink-subtle">{c.paying} {t('paying')}</div>}</Td>
-                  <Td numeric>{formatMoney(c.revenue)}</Td>
-                  <Td numeric>{c.cac === null ? '—' : formatMoney(c.cac)}</Td>
-                  <Td numeric>{c.roas === null ? '—' : `${c.roas.toFixed(2)}×`}</Td>
-                  <Td numeric className={cn('font-medium', c.roiPct !== null && (c.roiPct >= 0 ? 'text-positive' : 'text-negative'))}>{c.roiPct === null ? '—' : `${c.roiPct > 0 ? '+' : ''}${formatPercent(c.roiPct, 0)}`}</Td>
-                  <Td>{canWrite && <RowMenu items={[
-                    { label: t('Edit'), onSelect: () => { setEditing(c); setOpen(true); } },
-                    { label: t('Delete'), danger: true, onSelect: () => { del.reset(); setDeleting(c); } },
-                  ]} />}</Td>
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </Card>
-
-      <div className="mb-5 grid gap-5 xl:grid-cols-3">
-        <Card>
-          <CardHeader title={t('Spend by platform')} tip={t('Campaign-linked spend in the selected period, by the campaign\'s platform.')} />
-          {r.byPlatform.length ? <BarList items={r.byPlatform} /> : <p className="px-5 py-10 text-center text-[13px] text-ink-subtle">{t('No campaign spend in this period.')}</p>}
-        </Card>
-        <Card>
-          <CardHeader title={t('New customers by source')} tip={t('Customers who started paying (or registered) in the period, by campaign or acquisition source.')} />
-          {r.newCustomersBySource.length ? (
-            <ul className="divide-y divide-border px-5 pb-3">
-              {r.newCustomersBySource.map((s) => <li key={s.name} className="flex justify-between py-2 text-[13px]"><span>{s.name}</span><span className="font-medium tabular">{s.value}</span></li>)}
-            </ul>
-          ) : <p className="px-5 py-10 text-center text-[13px] text-ink-subtle">{t('No new customers in this period.')}</p>}
-        </Card>
-        <Card>
-          <CardHeader title={t('By vendor')} tip={t('Who the marketing money went to in the selected period.')} />
-          {r.byVendor.length ? <BarList items={r.byVendor} max={6} /> : <p className="px-5 py-10 text-center text-[13px] text-ink-subtle">{t('Nothing spent in this period.')}</p>}
-        </Card>
-      </div>
-
-      <CampaignDialog open={open} onOpenChange={setOpen} item={editing} />
-      <ConfirmDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)} title={t('Delete campaign?')}
-        description={t('Only campaigns with no linked expenses or customers can be deleted. Otherwise mark it completed.')} loading={del.isPending} error={formError(del.error)}
-        onConfirm={() => del.mutate(deleting!.id, { onSuccess: () => setDeleting(null) })} />
-    </>
-  );
-}
 
 export function ContentPage() {
   const canWrite = useCanWrite();

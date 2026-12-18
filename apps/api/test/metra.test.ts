@@ -7,6 +7,8 @@ const TOKEN = 'export-token';
 /** Fake METRA export: one fixed day of data per call window. */
 let crmUp = true;
 let spendCoins = '4';
+/** An older METRA sends no signups_daily / traffic_daily. */
+let growthSections = true;
 const calls: Array<{ url: string; auth: string | null }> = [];
 
 function exportFor(from: string, to: string) {
@@ -22,6 +24,10 @@ function exportFor(from: string, to: string) {
     post_ai_daily: inWin(day) ? [{ date: day, provider: 'xai', model: 'grok-4-fast', request_type: 'text', calls: 2, tokens: 1500, cost_usd: '0.015' }] : [],
     crm_available: crmUp,
     crm_ai_daily: crmUp && inWin(day) ? [{ date: day, model: 'deepseek/deepseek-v4-flash', calls: 15, cost_usd: '0.75' }] : [],
+    ...(growthSections ? {
+      signups_daily: inWin(day) ? [{ date: day, signups: 7, deposited: 2, active_deposited: 1, active_without_deposit: 3 }] : [],
+      traffic_daily: inWin(day) ? [{ date: day, clicks: 100, subscriptions: 20, unsubscribes: 2, bot_starts: 5, registrations: 4, first_deposits: 2, redeposits: 1, fd_revenue_usd: '60.00', rd_revenue_usd: '15.50' }] : [],
+    } : {}),
   };
 }
 
@@ -100,6 +106,24 @@ describe('METRA AI integration', () => {
     const d = (await c.get('/api/metra?from=2026-12-01&to=2026-12-03')).json();
     expect(Number(d.spendByKind.find((s: any) => s.kind === 'channel_daily').amountUsd)).toBe(6);
     expect(d.topups.count).toBe(1);
+  });
+
+  it('stores sign-ups and traffic; an export without them keeps what was stored', async () => {
+    const rows = async () => (await ctx.sql`select (select count(*) from metra_signups_daily)::int as s, (select count(*) from metra_traffic_daily)::int as t,
+      (select signups from metra_signups_daily limit 1) as signups, (select fd_revenue_usd::text from metra_traffic_daily limit 1) as fd`)[0]!;
+    expect(await rows()).toMatchObject({ s: 1, t: 1, signups: 7, fd: '60.0000' });
+    growthSections = false;
+    await ctx.sql`update integrations set last_synced_at = '2026-12-03T00:00:00Z' where provider = 'metra_ai'`;
+    const r = await c.post('/api/integrations/metra_ai/sync');
+    expect(r.json()).toMatchObject({ signupRows: 0, trafficRows: 0 });
+    expect(await rows()).toMatchObject({ s: 1, t: 1 });
+    growthSections = true;
+    const m = (await c.get('/api/metrics?preset=custom&from=2026-12-01&to=2026-12-03')).json();
+    expect(m.available).toMatchObject({ signups: true, traffic: true });
+    expect(m.signups.current).toMatchObject({ signups: 7, deposited: 2, conversionPct: '28.6', activeDeposited: 1, activeWithoutDeposit: 3, retainedPct: '50.0' });
+    expect(m.traffic.current).toMatchObject({ clicks: 100, netSubscriptions: 18, firstDeposits: 2, teamRevenue: '75.50', rates: { subscribePerClickPct: '20.0', fdPerRegistrationPct: '50.0' } });
+    // METRA's own money from the traffic tools: the channel rent of that day.
+    expect(m.traffic.metraEarns.current).toMatchObject({ channels: '6.00', total: '6.00' });
   });
 
   it('CRM down → previous CRM numbers kept, warning shown', async () => {

@@ -37,6 +37,19 @@ describe('Financial table (months as columns)', () => {
     await ctx.sql`insert into metra_spend_daily (organization_id, day, kind, amount_usd, transactions, users) values
       (${org}, ${m(1)}, 'crm_ai_daily', '90', 3, 3), (${org}, ${m(1)}, 'channel_monthly', '20', 2, 1), (${org}, ${m(1)}, 'post_simple', '1', 20, 2)`;
     await ctx.sql`insert into metra_ai_usage_daily (organization_id, day, surface, provider, model, calls, cost_usd) values (${org}, ${m(1)}, 'crm', '', 'm', 1, '30'), (${org}, ${m(1)}, 'posts', 'xai', 'grok', 4, '0.5')`;
+    await ctx.sql`insert into metra_signups_daily (organization_id, day, signups, deposited, active_deposited, active_without_deposit) values
+      (${org}, ${m(1)}, 30, 6, 3, 9), (${org}, ${m(1).slice(0, 8) + "15"}, 10, 4, 2, 1)`;
+    await ctx.sql`insert into metra_traffic_daily (organization_id, day, clicks, subscriptions, unsubscribes, bot_starts, registrations, first_deposits, redeposits, fd_revenue_usd, rd_revenue_usd) values
+      (${org}, ${m(1)}, 500, 80, 10, 0, 12, 3, 1, '90', '10')`;
+  });
+
+  it('sign-ups by registration month and the teams\' traffic', async () => {
+    const f = (await c.get('/api/overview/fintable')).json();
+    const by = (k: number) => f.months.find((x: any) => x.month === ym(k));
+    expect(by(1)).toMatchObject({ signups: 40, signupsDeposited: 10, signupConversionPct: '25.0', signupsActive: 15,
+      trafficClicks: 500, trafficSubscriptions: 70, trafficRegistrations: 12, trafficFirstDeposits: 3, trafficTeamRevenue: '100.00', rentChannelsBots: '20.00' });
+    expect(by(2)).toMatchObject({ signups: null, trafficClicks: null });
+    expect(f.totals).toMatchObject({ signups: 40, signupConversionPct: '25.0', trafficTeamRevenue: '100.00' });
   });
   afterAll(async () => { await ctx.app.close(); await ctx.sql.end(); });
 

@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import type { Config } from '../../config';
-import { integrations, integrationSyncRuns, metraAiUsageDaily, metraSpendDaily, metraTopups } from '../../db/schema';
+import { integrations, integrationSyncRuns, metraAiUsageDaily, metraSignupsDaily, metraSpendDaily, metraTopups, metraTrafficDaily } from '../../db/schema';
 import { writeAudit } from '../../lib/audit';
 import { open } from '../../lib/secretbox';
 import { fetchExport, MAX_WINDOW_DAYS, MetraError, type MetraExport } from './client';
@@ -19,7 +19,7 @@ const OVERLAP_DAYS = 3;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (s: string, n: number) => iso(new Date(Date.parse(`${s}T00:00:00Z`) + n * DAY));
 
-export interface MetraStats { windows: number; topups: number; spendRows: number; aiRows: number; crmMissingDays: number; aiExpensesCreated?: number; aiExpensesUpdated?: number }
+export interface MetraStats { windows: number; topups: number; spendRows: number; aiRows: number; signupRows: number; trafficRows: number; full?: number; crmMissingDays: number; aiExpensesCreated?: number; aiExpensesUpdated?: number }
 
 /**
  * Store one export window. Top-ups are upserted by METRA id; daily rows of the window are
@@ -59,9 +59,31 @@ async function storeWindow(db: Db, org: string, data: MetraExport, stats: MetraS
       })) : []),
     ];
     if (ai.length) await tx.insert(metraAiUsageDaily).values(ai);
+    // Sections a METRA before 17-Dec-2026 doesn't send: leave what we have.
+    if (Array.isArray(data.signups_daily)) {
+      await tx.delete(metraSignupsDaily).where(inWindow(metraSignupsDaily));
+      if (data.signups_daily.length) {
+        await tx.insert(metraSignupsDaily).values(data.signups_daily.map((r) => ({
+          organizationId: org, day: r.date, signups: r.signups, deposited: r.deposited,
+          activeDeposited: r.active_deposited, activeWithoutDeposit: r.active_without_deposit,
+        })));
+      }
+      stats.signupRows += data.signups_daily.length;
+    }
+    if (Array.isArray(data.traffic_daily)) {
+      await tx.delete(metraTrafficDaily).where(inWindow(metraTrafficDaily));
+      if (data.traffic_daily.length) {
+        await tx.insert(metraTrafficDaily).values(data.traffic_daily.map((r) => ({
+          organizationId: org, day: r.date, clicks: r.clicks, subscriptions: r.subscriptions, unsubscribes: r.unsubscribes,
+          botStarts: r.bot_starts, registrations: r.registrations, firstDeposits: r.first_deposits, redeposits: r.redeposits,
+          fdRevenueUsd: r.fd_revenue_usd, rdRevenueUsd: r.rd_revenue_usd,
+        })));
+      }
+      stats.trafficRows += data.traffic_daily.length;
+    }
     await writeAudit(tx, { organizationId: org, userId: null, ip: null }, {
       action: 'import', entityType: 'metra_ai_export', entityId: `${data.from}..${data.to}`,
-      metadata: { topups: data.topups.length, spendRows: data.spend_daily.length, aiRows: ai.length, crmAvailable: data.crm_available },
+      metadata: { topups: data.topups.length, spendRows: data.spend_daily.length, aiRows: ai.length, signupRows: data.signups_daily?.length ?? null, trafficRows: data.traffic_daily?.length ?? null, crmAvailable: data.crm_available },
     });
     stats.topups += data.topups.length;
     stats.spendRows += data.spend_daily.length;
@@ -71,9 +93,16 @@ async function storeWindow(db: Db, org: string, data: MetraExport, stats: MetraS
 }
 
 const running = new Set<string>();
+/** When each integration last re-read its whole history (in memory: a restart re-reads once). */
+const lastFull = new Map<string, number>();
+const FULL_EVERY_MS = 20 * 3_600_000;
 
-/** Pull METRA data from the last sync (or the start date) to today. Safe to call repeatedly. */
-export async function runMetraSync(db: Db, config: Config, integrationId: string, now = new Date()) {
+/**
+ * Pull METRA data from the last sync (or the start date) to today. Safe to call repeatedly.
+ * `full` re-reads everything from the start date: sign-up rows ("topped up", "still active")
+ * change for old days too, so the scheduler does this about once a day.
+ */
+export async function runMetraSync(db: Db, config: Config, integrationId: string, now = new Date(), opts: { full?: boolean } = {}) {
   if (running.has(integrationId)) throw new MetraError('A synchronization is already running');
   running.add(integrationId);
   try {
@@ -83,10 +112,10 @@ export async function runMetraSync(db: Db, config: Config, integrationId: string
     const settings = metraSettingsOf(row);
     const { token } = open(config.INTEGRATIONS_SECRET, row.encryptedCredentials) as unknown as MetraCredentials;
     const [run] = await db.insert(integrationSyncRuns).values({ organizationId: org, integrationId }).returning();
-    const stats: MetraStats = { windows: 0, topups: 0, spendRows: 0, aiRows: 0, crmMissingDays: 0 };
+    const stats: MetraStats = { windows: 0, topups: 0, spendRows: 0, aiRows: 0, signupRows: 0, trafficRows: 0, crmMissingDays: 0, full: opts.full ? 1 : 0 };
     try {
       const end = addDays(iso(now), 1);
-      let from = row.lastSyncedAt ? addDays(iso(row.lastSyncedAt), -OVERLAP_DAYS) : settings.syncFrom;
+      let from = row.lastSyncedAt && !opts.full ? addDays(iso(row.lastSyncedAt), -OVERLAP_DAYS) : settings.syncFrom;
       if (from < settings.syncFrom) from = settings.syncFrom;
       while (from < end) {
         const to = [addDays(from, MAX_WINDOW_DAYS), end].sort()[0]!;
@@ -95,6 +124,7 @@ export async function runMetraSync(db: Db, config: Config, integrationId: string
         from = to;
       }
       // AI provider cost → monthly AI expenses (so profit includes it everywhere).
+      if (opts.full || !row.lastSyncedAt) lastFull.set(integrationId, now.getTime());
       const ai = await syncAiUsageExpenses(db, org);
       stats.aiExpensesCreated = ai.created;
       stats.aiExpensesUpdated = ai.updated;
@@ -121,7 +151,8 @@ export function startMetraScheduler(db: Db, config: Config, log: (msg: string) =
     const rows = await db.select({ id: integrations.id }).from(integrations)
       .where(and(eq(integrations.provider, 'metra_ai'), sql`${integrations.encryptedCredentials} is not null`));
     for (const r of rows) {
-      await runMetraSync(db, config, r.id).catch((e) => log(`METRA AI sync failed: ${(e as Error).message}`));
+      const full = Date.now() - (lastFull.get(r.id) ?? 0) > FULL_EVERY_MS;
+      await runMetraSync(db, config, r.id, new Date(), { full }).catch((e) => log(`METRA AI sync failed: ${(e as Error).message}`));
     }
   };
   const first = setTimeout(() => void tick().catch(() => {}), 60_000);

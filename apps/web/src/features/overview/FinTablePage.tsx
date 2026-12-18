@@ -17,12 +17,15 @@ interface Month {
   crmUsersPerDay: number; contentUsersPerDay: number;
   crmAiPaid: string; crmAiCost: string; crmAiEarned: string; crmAiMarkup: string | null;
   aiPaid: string; aiUsage: string; aiEarned: string; aiMarkup: string | null; postsAiPaid: string; postsAiCost: string; postsAiEarned: string; rent: string; rentCharges: number; product: string;
+  signups: number | null; signupsDeposited: number | null; signupConversionPct: string | null; signupsActive: number | null;
+  trafficClicks: number | null; trafficSubscriptions: number | null; trafficRegistrations: number | null; trafficFirstDeposits: number | null; trafficTeamRevenue: string | null;
+  rentChannelsBots: string;
 }
-type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'aiPaid' | 'aiUsage' | 'aiEarned' | 'postsAiPaid' | 'postsAiCost' | 'postsAiEarned' | 'rent' | 'product' | 'withdrawn';
+type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'aiPaid' | 'aiUsage' | 'aiEarned' | 'postsAiPaid' | 'postsAiCost' | 'postsAiEarned' | 'rent' | 'product' | 'withdrawn' | 'rentChannelsBots';
 interface FinTable {
   months: Month[];
   balances?: Array<{ key: string; name: string; values: Array<string | null> }>;
-  totals: (Record<MoneyKey, string> & { spending: Spend; users: number; grossMarginPct: string | null; netMarginPct: string | null; crmAiMarkup: string | null; aiMarkup: string | null; arpu: string | null }) | null;
+  totals: (Record<MoneyKey, string> & Pick<Month, 'signups' | 'signupsDeposited' | 'signupConversionPct' | 'signupsActive' | 'trafficClicks' | 'trafficSubscriptions' | 'trafficRegistrations' | 'trafficFirstDeposits' | 'trafficTeamRevenue'> & { spending: Spend; users: number; grossMarginPct: string | null; netMarginPct: string | null; crmAiMarkup: string | null; aiMarkup: string | null; arpu: string | null }) | null;
 }
 
 type Kind = 'money' | 'cost' | 'signed' | 'count' | 'pct' | 'ratio' | 'num';
@@ -84,6 +87,27 @@ const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
     title: t('Withdrawals'),
     rows: [
       { label: t('Withdrawn from TriBit'), hint: t('Moved to your wallet (transfers from TriBit)'), kind: 'money', get: (m) => m.withdrawn, total: (tt) => tt.withdrawn },
+    ],
+  },
+  {
+    title: t('Sign-ups'),
+    rows: [
+      { label: t('Registered'), hint: t('New METRA accounts that month'), kind: 'count', get: (m) => m.signups, total: (tt) => tt.signups },
+      { label: t('Of them topped up'), hint: t('So far: grows while they start paying'), kind: 'count', style: 'sub', get: (m) => m.signupsDeposited, total: (tt) => tt.signupsDeposited },
+      { label: t('Sign-up → deposit'), kind: 'pct', style: 'sub', get: (m) => m.signupConversionPct, total: (tt) => tt.signupConversionPct },
+      { label: t('Of them still active'), hint: t('Spent in the last 30 days'), kind: 'count', style: 'sub', get: (m) => m.signupsActive, total: (tt) => tt.signupsActive },
+    ],
+  },
+  {
+    title: t('Teams\' traffic'),
+    collapsed: true,
+    rows: [
+      { label: t('Clicks'), kind: 'count', get: (m) => m.trafficClicks, total: (tt) => tt.trafficClicks },
+      { label: t('Channel subscribers'), hint: t('Joined minus left'), kind: 'count', get: (m) => m.trafficSubscriptions, total: (tt) => tt.trafficSubscriptions },
+      { label: t('Registrations'), kind: 'count', get: (m) => m.trafficRegistrations, total: (tt) => tt.trafficRegistrations },
+      { label: t('First deposits'), kind: 'count', get: (m) => m.trafficFirstDeposits, total: (tt) => tt.trafficFirstDeposits },
+      { label: t('Teams\' revenue'), hint: t('Their money, not ours'), kind: 'money', style: 'sub', get: (m) => m.trafficTeamRevenue, total: (tt) => tt.trafficTeamRevenue },
+      { label: t('We earned: channels and bots'), hint: t('Rent the teams paid METRA'), kind: 'signed', get: (m) => m.rentChannelsBots, total: (tt) => tt.rentChannelsBots },
     ],
   },
   {

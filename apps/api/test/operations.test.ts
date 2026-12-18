@@ -46,16 +46,54 @@ describe('marketing', () => {
     expect(m.byPlatform).toEqual([{ name: 'Telegram', value: 300 }]);
   });
 
-  it('campaign ROI: acquired customers and their revenue', async () => {
-    const cu = (await c.post('/api/customers', { name: 'From ads', campaignId: ids.campaign, status: 'active' })).json();
-    await c.post('/api/income', { occurredOn: today, amount: '900', customerId: cu.id });
+  it('strategy: links, verdict, results noted over time, cost per sign-up, METRA background', async () => {
+    const org = (await ctx.sql`select id from organizations limit 1`)[0]!.id;
+    const bad = await send('PUT', `/api/campaigns/${ids.campaign}`, { name: 'Telegram ads Q4', links: [{ url: 'not a link' }] });
+    expect(bad.statusCode).toBe(400);
+    const start = addDays(today, -9);
+    const upd = await send('PUT', `/api/campaigns/${ids.campaign}`, {
+      name: 'Telegram ads Q4', platform: 'Telegram', budgetUsd: '1000', startOn: start, notes: 'Posts in 5 trading channels',
+      links: [{ label: 'Channel list', url: 'https://t.me/example' }], outcome: 'worked', conclusion: 'Good for sign-ups',
+    });
+    expect(upd.statusCode, upd.body).toBe(200);
+    // METRA sign-ups: 2 a day in the 10 days before the start, 5 a day since.
+    for (let i = -10; i <= 9; i++) {
+      await ctx.sql`insert into metra_signups_daily (organization_id, day, signups, deposited, active_deposited, active_without_deposit)
+        values (${org}, ${addDays(start, i)}, ${i < 0 ? 2 : 5}, 0, 0, 0)`;
+    }
+    const url = `/api/campaigns/${ids.campaign}/results`;
+    expect((await c.post(url, { observedOn: today })).statusCode).toBe(400);
+    const r1 = await c.post(url, { observedOn: addDays(today, -5), audience: 300, signups: 10 });
+    expect(r1.statusCode, r1.body).toBe(201);
+    expect((await c.post(url, { observedOn: today, signups: 5, paying: 2, revenueUsd: '120', note: 'two weeks later' })).statusCode).toBe(201);
+
     const camp = (await c.get('/api/campaigns')).json().find((x: any) => x.id === ids.campaign);
-    expect(camp).toMatchObject({ spend: 300, acquired: 1, revenue: 900, cac: 300, roas: 3, roiPct: 200, budgetUsedPct: 30 });
+    expect(camp).toMatchObject({
+      spend: 300, outcome: 'worked', links: [{ label: 'Channel list', url: 'https://t.me/example' }],
+      results: { count: 2, audience: 300, signups: 15, paying: 2, revenue: 120, lastOn: today },
+      costPerSignup: 20, costPerPaying: 150, budgetUsedPct: 30,
+      background: { days: 10, signupsBefore: 20, signupsAfter: 50 },
+    });
+    const detail = (await c.get(`/api/campaigns/${ids.campaign}`)).json();
+    expect(detail.resultLog.map((r: any) => r.note)).toEqual(['two weeks later', null]);
+    expect(detail.expenses).toHaveLength(1);
+    expect(detail.weeklySignups.reduce((s: number, w: any) => s + w.signups, 0)).toBe(70);
+
+    // Another strategy's id can't reach this result.
+    const other = (await c.post('/api/campaigns', { name: 'Other', status: 'draft' })).json();
+    const rid = r1.json().id;
+    expect((await send('DELETE', `/api/campaigns/${other.id}/results/${rid}`)).statusCode).toBe(404);
+    expect((await send('PUT', `${url}/${rid}`, { observedOn: addDays(today, -5), audience: 400 })).statusCode).toBe(200);
+    expect((await send('DELETE', `${url}/${rid}`)).statusCode).toBe(200);
+    const after = (await c.get('/api/campaigns')).json().find((x: any) => x.id === ids.campaign);
+    expect(after.results).toMatchObject({ count: 1, signups: 5, audience: null });
+    const m = (await c.get(`/api/marketing?${P}`)).json();
+    expect(m.campaignTotals).toMatchObject({ spend: 300, signups: 5, paying: 2, planned: 1, worked: 1 });
+
     expect((await send('DELETE', `/api/campaigns/${ids.campaign}`)).statusCode).toBe(409);
-    const empty = (await c.post('/api/campaigns', { name: 'Empty' })).json();
-    const e = (await c.get('/api/campaigns')).json().find((x: any) => x.id === empty.id);
-    expect(e).toMatchObject({ roas: null, roiPct: null, cac: null });
-    expect((await send('DELETE', `/api/campaigns/${empty.id}`)).statusCode).toBe(200);
+    expect((await send('DELETE', `/api/campaigns/${other.id}`)).statusCode).toBe(200);
+    const audit = await ctx.sql`select count(*)::int as n from audit_logs where entity_type = 'campaign_result'`;
+    expect(audit[0]!.n).toBe(4);
   });
 
   it('SaaS CAC uses the same marketing definition', async () => {
