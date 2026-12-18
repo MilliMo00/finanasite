@@ -33,14 +33,13 @@ export const NAV: NavGroup[] = [
     items: [
       { path: '/', label: t('Overview'), icon: Gauge, phase: 2, description: t('The whole business at a glance: money in, money out, profit and what is coming up.') },
       { path: '/fintable', label: t('Financial table'), icon: Table2, phase: 2, description: t('Month by month: money in, salaries, OpenRouter and AI, marketing, servers, profit, users and the AI markup.') },
+      { path: '/metrics', label: t('Metrics'), icon: Activity, phase: 7, description: t('The whole picture of METRA: money, what the product earns, users, CRM and Content, sign-ups and traffic.') },
       { path: '/assistant', label: t('AI assistant'), icon: Sparkles, phase: 2, description: t('Ask questions about the business and get answers from your own numbers.') },
-      { path: '/metra', label: t('Users & departments'), icon: Users, phase: 7, description: t('Who uses METRA: users, CRM and Content, connections and AI models; revenue, AI cost and markup per department.') },
     ],
   },
   {
     label: t('Growth'),
     items: [
-      { path: '/metrics', label: t('Metrics'), icon: Activity, phase: 7, description: t('Sign-ups and how many start paying and stay, and the traffic the teams run through METRA.') },
       { path: '/marketing', label: t('Marketing'), icon: Megaphone, phase: 5, description: t('Strategies we tried and want to try: what each cost, where we buy it, and what it brought over time.') },
     ],
   },
@@ -73,6 +72,7 @@ export const NAV: NavGroup[] = [
     items: [
       { path: '/infrastructure', label: t('Tech'), icon: Server, phase: 5, description: t('Servers, hosting, domains, APIs and other technical costs.') },
       { path: '/saas', label: t('SaaS Analytics'), icon: BarChart3, phase: 4, description: t('MRR, churn, LTV, CAC and other subscription metrics — explained simply.') },
+      { path: '/metra', label: t('Users & departments'), icon: Users, phase: 7, hidden: true, description: t('Moved to Metrics.') },
       { path: '/customers', label: t('Customers'), icon: Contact, phase: 4, hidden: true, description: t('Paying customers, their subscriptions, payment history and lifetime revenue.') },
       { path: '/products', label: t('Products'), icon: Boxes, phase: 4, hidden: true, description: t('Revenue, customers and profitability per product.') },
       { path: '/planned', label: t('Planned Expenses'), icon: CalendarClock, phase: 3, description: t('Future costs you expect to pay. They never affect actual profit until paid.') },

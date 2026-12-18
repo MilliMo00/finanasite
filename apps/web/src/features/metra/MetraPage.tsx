@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Card, KpiCard, PageHeader, PageLoader, PeriodFilter, periodRange, Table, TabPanel, Tabs, TBody, Td, Th, THead, Tr, type PeriodValue } from '@/components/ui';
-import { MetraAnalytics } from './MetraAnalytics';
-import { MetraUsersView } from './MetraUsers';
+import { Alert, Card, KpiCard, PageLoader, PeriodFilter, periodRange, Table, TBody, Td, Th, THead, Tr, type PeriodValue } from '@/components/ui';
+import { Navigate } from 'react-router';
 import { api } from '@/lib/api';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { t } from '@/lib/i18n';
@@ -19,22 +18,12 @@ interface MetraData {
 const addDay = (s: string) => new Date(Date.parse(`${s}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const sum = (xs: string[]) => xs.reduce((a, x) => a + Number(x), 0);
 
-/** Raw METRA AI platform data (top-ups, balance spending, AI usage). Money itself is under Income via TriBit. */
+/** "Users & departments" moved into Metrics: old links open the matching tab. */
 export function MetraPage() {
-  const [tab, setTab] = useState('users');
-  return (
-    <>
-      <PageHeader title={t('Users & departments')} description={t('Who uses METRA: users, CRM and Content, connections and AI models; then revenue, AI cost and markup per department.')} />
-      <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'users', label: t('Users') }, { value: 'analytics', label: t('Departments: money') }, { value: 'data', label: t('Raw data') }]}>
-        <TabPanel value="users"><MetraUsersView /></TabPanel>
-        <TabPanel value="analytics"><MetraAnalytics /></TabPanel>
-        <TabPanel value="data"><MetraRawData /></TabPanel>
-      </Tabs>
-    </>
-  );
+  return <Navigate to="/metrics?tab=users" replace />;
 }
 
-function MetraRawData() {
+export function MetraRawData() {
   const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
   const r = periodRange(period);
   const qs = r.from && r.to ? `?from=${r.from}&to=${addDay(r.to)}` : '';

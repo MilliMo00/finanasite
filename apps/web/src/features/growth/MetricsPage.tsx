@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   Alert, Breakdown, Card, CardHeader, KpiCard, PageHeader, PageLoader, PeriodFilter, Spinner, Table, TabPanel, Tabs, TBody, Td, Th, THead, Tr, type PeriodValue,
@@ -9,6 +10,10 @@ import { cn } from '@/lib/cn';
 import { formatDate, formatMoney } from '@/lib/format';
 import { intlLocale, t } from '@/lib/i18n';
 import { useMetrics, type Metrics, type SignupNumbers } from './api';
+import { SummaryTab } from './SummaryTab';
+import { MetraUsersView } from '@/features/metra/MetraUsers';
+import { MetraAnalytics } from '@/features/metra/MetraAnalytics';
+import { MetraRawData } from '@/features/metra/MetraPage';
 
 const int = (n: number) => n.toLocaleString(intlLocale);
 const pctText = (v: string | null) => (v === null ? '—' : `${v}%`);
@@ -240,22 +245,45 @@ function TrafficTab({ d }: { d: Metrics }) {
   );
 }
 
-/** Growth metrics from METRA: sign-ups and their conversion, and the teams' traffic. */
+const TABS = ['summary', 'users', 'departments', 'signups', 'traffic', 'data'] as const;
+type Tab = (typeof TABS)[number];
+/** Tabs that follow the period filter at the top; the others have their own period. */
+const PERIOD_TABS: Tab[] = ['summary', 'signups', 'traffic'];
+
+/**
+ * Everything measured about METRA in one place: the whole picture first, then users, the CRM and
+ * Content departments, sign-ups and conversion, the teams' traffic and the raw METRA data.
+ */
 export function MetricsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'summary';
+  const go = (v: string) => { setParams(v === 'summary' ? {} : { tab: v }, { replace: true }); window.scrollTo({ top: 0 }); };
   const [period, setPeriod] = useState<PeriodValue>({ preset: 'month' });
-  const [tab, setTab] = useState('signups');
   const q = useMetrics(period);
+  const needsMetrics = tab === 'summary' || tab === 'signups' || tab === 'traffic';
   return (
     <>
-      <PageHeader title={t('Metrics')} description={t('Sign-ups and how many start paying and stay, and the traffic the teams run through METRA.')} />
-      <div className="mb-4 flex items-center gap-3"><PeriodFilter value={period} onChange={setPeriod} />{q.isFetching && <Spinner className="size-4" />}</div>
-      {q.isPending ? <PageLoader /> : q.isError || !q.data ? <Alert>{t('Could not load the metrics.')}</Alert> : (
-        <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'signups', label: t('Sign-ups and conversion') }, { value: 'traffic', label: t('Traffic') }]}>
+      <PageHeader title={t('Metrics')} description={t('The whole picture of METRA: money, what the product earns, users, CRM and Content, sign-ups and traffic.')} />
+      <Tabs value={tab} onValueChange={go} tabs={[
+        { value: 'summary', label: t('The whole picture') },
+        { value: 'users', label: t('Users') },
+        { value: 'departments', label: t('CRM and Content') },
+        { value: 'signups', label: t('Sign-ups and conversion') },
+        { value: 'traffic', label: t('Traffic') },
+        { value: 'data', label: t('METRA data') },
+      ]}>
+        {PERIOD_TABS.includes(tab) && (
+          <div className="mb-4 flex items-center gap-3"><PeriodFilter value={period} onChange={setPeriod} />{q.isFetching && <Spinner className="size-4" />}</div>
+        )}
+        {needsMetrics && (q.isPending ? <PageLoader /> : q.isError || !q.data ? <Alert>{t('Could not load the metrics.')}</Alert> : <>
+          <TabPanel value="summary"><SummaryTab period={period} m={q.data} go={go} /></TabPanel>
           <TabPanel value="signups"><SignupsTab d={q.data} /></TabPanel>
           <TabPanel value="traffic"><TrafficTab d={q.data} /></TabPanel>
-        </Tabs>
-      )}
+        </>)}
+        <TabPanel value="users"><MetraUsersView /></TabPanel>
+        <TabPanel value="departments"><MetraAnalytics /></TabPanel>
+        <TabPanel value="data"><MetraRawData /></TabPanel>
+      </Tabs>
     </>
   );
 }
-
