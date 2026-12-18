@@ -29,6 +29,8 @@ export const RENT_KINDS = {
   crmNumbers: ['crm_monthly'],
   bots: ['bot_monthly'],
   channels: ['channel_monthly', 'channel_daily'],
+  /** Traffic billing (charged per lead) started 13-Dec-2026; before that Traffic was free. */
+  traffic: ['traffic_leads'],
 } as const;
 type RentPart = keyof typeof RENT_KINDS;
 const RENT_PARTS = Object.keys(RENT_KINDS) as RentPart[];

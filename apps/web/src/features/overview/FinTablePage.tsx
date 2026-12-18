@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
-type Spend = Record<'channels' | 'posts' | 'crmNumbers' | 'bots' | 'crmAi' | 'boosts', string>;
+type Spend = Record<'channels' | 'posts' | 'crmNumbers' | 'bots' | 'crmAi' | 'boosts' | 'traffic', string>;
 interface Month {
   month: string; partial: boolean;
   revenue: string; fees: string; netIn: string; ai: string; openrouter: string; google: string; aiOther: string; salaries: string; marketing: string; tech: string; other: string; tests: string; withdrawn: string;
@@ -19,9 +19,9 @@ interface Month {
   aiPaid: string; aiUsage: string; aiEarned: string; aiMarkup: string | null; postsAiPaid: string; postsAiCost: string; postsAiEarned: string; rent: string; rentCharges: number; product: string;
   signups: number | null; signupsDeposited: number | null; signupConversionPct: string | null; signupsActive: number | null;
   trafficClicks: number | null; trafficSubscriptions: number | null; trafficRegistrations: number | null; trafficFirstDeposits: number | null; trafficTeamRevenue: string | null;
-  rentChannelsBots: string;
+  trafficEarned: string;
 }
-type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'aiPaid' | 'aiUsage' | 'aiEarned' | 'postsAiPaid' | 'postsAiCost' | 'postsAiEarned' | 'rent' | 'product' | 'withdrawn' | 'rentChannelsBots';
+type MoneyKey = 'revenue' | 'fees' | 'netIn' | 'ai' | 'openrouter' | 'google' | 'aiOther' | 'salaries' | 'marketing' | 'tech' | 'other' | 'tests' | 'costs' | 'gross' | 'net' | 'crmAiPaid' | 'crmAiCost' | 'crmAiEarned' | 'aiPaid' | 'aiUsage' | 'aiEarned' | 'postsAiPaid' | 'postsAiCost' | 'postsAiEarned' | 'rent' | 'product' | 'withdrawn' | 'trafficEarned';
 interface FinTable {
   months: Month[];
   balances?: Array<{ key: string; name: string; values: Array<string | null> }>;
@@ -107,7 +107,7 @@ const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
       { label: t('Registrations'), kind: 'count', get: (m) => m.trafficRegistrations, total: (tt) => tt.trafficRegistrations },
       { label: t('First deposits'), kind: 'count', get: (m) => m.trafficFirstDeposits, total: (tt) => tt.trafficFirstDeposits },
       { label: t('Teams\' revenue'), hint: t('Their money, not ours'), kind: 'money', style: 'sub', get: (m) => m.trafficTeamRevenue, total: (tt) => tt.trafficTeamRevenue },
-      { label: t('We earned: channels and bots'), hint: t('Rent the teams paid METRA'), kind: 'signed', get: (m) => m.rentChannelsBots, total: (tt) => tt.rentChannelsBots },
+      { label: t('We earned on traffic'), hint: t('Charged per lead, since 13 Dec'), kind: 'signed', get: (m) => m.trafficEarned, total: (tt) => tt.trafficEarned },
     ],
   },
   {
@@ -132,6 +132,7 @@ const SECTIONS: Array<{ title: string; rows: Row[]; collapsed?: boolean }> = [
       { label: t('CRM: bots ($25/mo)'), kind: 'money', get: (m) => m.spending.bots, total: (tt) => tt.spending.bots },
       { label: t('Channels ($10/mo)'), kind: 'money', get: (m) => m.spending.channels, total: (tt) => tt.spending.channels },
       { label: t('Posts and images'), kind: 'money', get: (m) => m.spending.posts, total: (tt) => tt.spending.posts },
+      { label: t('Traffic: leads'), kind: 'money', get: (m) => m.spending.traffic, total: (tt) => tt.spending.traffic, hideIfZero: true },
       { label: t('Boosts and reactions'), kind: 'money', get: (m) => m.spending.boosts, total: (tt) => tt.spending.boosts, hideIfZero: true },
     ],
   },

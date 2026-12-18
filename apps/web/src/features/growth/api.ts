@@ -12,10 +12,10 @@ export interface TrafficNumbers {
   registrations: number; firstDeposits: number; redeposits: number; fdRevenue: string; rdRevenue: string; teamRevenue: string;
   rates: { subscribePerClickPct: string | null; unsubscribePct: string | null; fdPerRegistrationPct: string | null; redepositsPerFd: string | null; revenuePerFd: string | null };
 }
-export interface Rent { channels: string; bots: string; total: string; channelUsersMax: number }
+export interface TrafficEarned { total: string; charges: number; payingUsersMax: number }
 export interface Metrics {
   period: { from: string; to: string }; previousPeriod: { from: string; to: string }; today: string;
-  available: { signups: boolean; signupsFrom: string | null; signupsTo: string | null; signupsCheckedAt: string | null; traffic: boolean; trafficFrom: string | null; trafficTo: string | null };
+  available: { signups: boolean; signupsFrom: string | null; signupsTo: string | null; signupsCheckedAt: string | null; traffic: boolean; trafficFrom: string | null; trafficTo: string | null; trafficBillingFrom: string };
   signups: {
     current: SignupNumbers; previous: SignupNumbers;
     firstPayments: { current: { users: number; firstTopups: string }; previous: { users: number; firstTopups: string } };
@@ -24,9 +24,9 @@ export interface Metrics {
   };
   traffic: {
     current: TrafficNumbers; previous: TrafficNumbers;
-    metraEarns: { current: Rent; previous: Rent };
+    metraEarns: { current: TrafficEarned; previous: TrafficEarned };
     daily: Array<{ day: string; clicks: number; subscriptions: number; registrations: number; firstDeposits: number }>;
-    byMonth: Array<TrafficNumbers & { month: string; partial: boolean; metraRent: string }>;
+    byMonth: Array<TrafficNumbers & { month: string; partial: boolean; metraEarned: string }>;
   };
 }
 

@@ -9,7 +9,7 @@ import { cn } from '@/lib/cn';
 import { intlLocale, plural, t } from '@/lib/i18n';
 
 interface AiNumbers { revenue: string; cost: string; net: string; markup: string | null; costMissing: boolean }
-type RentPart = 'crmNumbers' | 'bots' | 'channels';
+type RentPart = 'crmNumbers' | 'bots' | 'channels' | 'traffic';
 interface Totals extends AiNumbers {
   parts: { crm: AiNumbers; posts: AiNumbers };
   rent: { revenue: string; charges: number; parts: Record<RentPart, { revenue: string; charges: number }> };
@@ -68,6 +68,7 @@ export function AiEarningsCard({ period }: { period: PeriodValue }) {
     { key: 'crmNumbers', label: t('CRM number (DMs)'), price: t('$45 / month') },
     { key: 'bots', label: t('Bots'), price: t('$25 / month') },
     { key: 'channels', label: t('Channels'), price: t('$10 / month') },
+    { key: 'traffic', label: t('Traffic (leads)'), price: t('per lead, since 13 Dec') },
   ] as const) : [];
   return (
     <Card className="mt-6 min-w-0">
@@ -82,7 +83,7 @@ export function AiEarningsCard({ period }: { period: PeriodValue }) {
               <Big label={t('Net on AI')} value={signed(a.net)} className={tone(a.net)}
                 hint={a.markup ? t('paid {0} · cost {1} · ×{2}', { 0: formatMoney(a.revenue), 1: formatMoney(a.cost), 2: Number(a.markup).toFixed(2) }) : undefined} />
               <Big label={t('Platform rent')} value={signed(a.rent.revenue)} className={tone(a.rent.revenue)}
-                hint={a.rent.charges ? t('{0}: DMs, bots, channels', { 0: charges(a.rent.charges) }) : undefined} />
+                hint={a.rent.charges ? t('{0}: DMs, bots, channels, leads', { 0: charges(a.rent.charges) }) : undefined} />
               <Big label={t('Earned on the product')} value={signed(a.product)} className={tone(a.product)}
                 hint={change !== null ? t('{0} vs previous period', { 0: `${change >= 0 ? '+' : ''}${change.toFixed(0)}%` }) : undefined} />
               <Big label={t('AI markup')} value={a.markup ? `×${Number(a.markup).toFixed(2)}` : '—'}

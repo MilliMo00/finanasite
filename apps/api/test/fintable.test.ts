@@ -39,15 +39,19 @@ describe('Financial table (months as columns)', () => {
     await ctx.sql`insert into metra_ai_usage_daily (organization_id, day, surface, provider, model, calls, cost_usd) values (${org}, ${m(1)}, 'crm', '', 'm', 1, '30'), (${org}, ${m(1)}, 'posts', 'xai', 'grok', 4, '0.5')`;
     await ctx.sql`insert into metra_signups_daily (organization_id, day, signups, deposited, active_deposited, active_without_deposit) values
       (${org}, ${m(1)}, 30, 6, 3, 9), (${org}, ${m(1).slice(0, 8) + "15"}, 10, 4, 2, 1)`;
+    // Traffic is counted from 13-Dec-2026 (billing start): the 2026-12-01 row is free-period data.
     await ctx.sql`insert into metra_traffic_daily (organization_id, day, clicks, subscriptions, unsubscribes, bot_starts, registrations, first_deposits, redeposits, fd_revenue_usd, rd_revenue_usd) values
-      (${org}, ${m(1)}, 500, 80, 10, 0, 12, 3, 1, '90', '10')`;
+      (${org}, '2026-12-14', 500, 80, 10, 0, 12, 3, 1, '90', '10'), (${org}, '2026-12-01', 999, 9, 0, 0, 9, 9, 0, '999', '0')`;
+    await ctx.sql`insert into metra_spend_daily (organization_id, day, kind, amount_usd, transactions, users) values (${org}, '2026-12-14', 'traffic_leads', '7', 14, 1)`;
   });
 
   it('sign-ups by registration month and the teams\' traffic', async () => {
     const f = (await c.get('/api/overview/fintable')).json();
     const by = (k: number) => f.months.find((x: any) => x.month === ym(k));
     expect(by(1)).toMatchObject({ signups: 40, signupsDeposited: 10, signupConversionPct: '25.0', signupsActive: 15,
-      trafficClicks: 500, trafficSubscriptions: 70, trafficRegistrations: 12, trafficFirstDeposits: 3, trafficTeamRevenue: '100.00', rentChannelsBots: '20.00' });
+      trafficClicks: null });
+    const dec = f.months.find((x: any) => x.month === '2026-12');
+    expect(dec).toMatchObject({ trafficClicks: 500, trafficSubscriptions: 70, trafficRegistrations: 12, trafficFirstDeposits: 3, trafficTeamRevenue: '100.00', trafficEarned: '7.00' });
     expect(by(2)).toMatchObject({ signups: null, trafficClicks: null });
     expect(f.totals).toMatchObject({ signups: 40, signupConversionPct: '25.0', trafficTeamRevenue: '100.00' });
   });

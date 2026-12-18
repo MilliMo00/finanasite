@@ -59,9 +59,9 @@ export async function buildSnapshot(db: Db, org: string, today = todayISO()) {
     users: { totals: users.totals, departments: users.departments, dailyLast60: users.daily, aiModelsLast30Days: users.models },
     accounts: accounts.filter((a) => a.isActive).map((a) => ({ name: a.name, type: a.type, currency: a.currency, balance: a.balance, balanceUsd: a.balanceUsd })),
     growth: {
-      note: 'From METRA: sign-ups by registration day (deposited / active are as of the last sync), and the teams\' traffic (their revenue is theirs; METRA earns the channel and bot rent).',
+      note: 'From METRA: sign-ups by registration day (deposited / active are as of the last sync), and the teams\' traffic (their revenue is theirs; METRA earns the per-lead charge traffic_leads). Traffic billing started 2026-12-13; traffic is counted from then.',
       available: growth.available,
-      last30Days: { signups: growth.signups.current, previous30Days: growth.signups.previous, newPayingUsers: growth.signups.firstPayments, traffic: growth.traffic.current, metraRentFromTrafficTools: growth.traffic.metraEarns.current },
+      last30Days: { signups: growth.signups.current, previous30Days: growth.signups.previous, newPayingUsers: growth.signups.firstPayments, traffic: growth.traffic.current, metraEarnedOnTraffic: growth.traffic.metraEarns.current },
       signupCohortsByMonth: growth.signups.cohorts,
       trafficByMonth: growth.traffic.byMonth,
     },

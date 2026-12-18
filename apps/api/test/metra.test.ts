@@ -14,19 +14,24 @@ const calls: Array<{ url: string; auth: string | null }> = [];
 function exportFor(from: string, to: string) {
   const inWin = (d: string) => d >= from && d < to;
   const day = '2026-12-02';
+  const billedDay = '2026-12-14';
   return {
     from, to,
     topups: inWin(day) ? [{ id: 'tx-1', user_id: 'u-1', email: 'a@example.com', amount_usd: '50.0000', created_at: '2026-12-02T10:00:00', invoice_id: 'INV-1', order_id: 'ORD-1' }] : [],
-    spend_daily: inWin(day) ? [
+    spend_daily: (inWin(day) ? [
       { date: day, kind: 'channel_daily', coins: spendCoins, transactions: 2, users: 1 },
       { date: day, kind: 'crm_monthly', coins: '45', transactions: 1, users: 1 },
-    ] : [],
+    ] : []).concat(inWin(billedDay) ? [{ date: billedDay, kind: 'traffic_leads', coins: '12.5', transactions: 25, users: 2 }] : []),
     post_ai_daily: inWin(day) ? [{ date: day, provider: 'xai', model: 'grok-4-fast', request_type: 'text', calls: 2, tokens: 1500, cost_usd: '0.015' }] : [],
     crm_available: crmUp,
     crm_ai_daily: crmUp && inWin(day) ? [{ date: day, model: 'deepseek/deepseek-v4-flash', calls: 15, cost_usd: '0.75' }] : [],
     ...(growthSections ? {
       signups_daily: inWin(day) ? [{ date: day, signups: 7, deposited: 2, active_deposited: 1, active_without_deposit: 3 }] : [],
-      traffic_daily: inWin(day) ? [{ date: day, clicks: 100, subscriptions: 20, unsubscribes: 2, bot_starts: 5, registrations: 4, first_deposits: 2, redeposits: 1, fd_revenue_usd: '60.00', rd_revenue_usd: '15.50' }] : [],
+      // Day 2 is before Traffic was billed (13-Dec): stored, but not counted.
+      traffic_daily: [
+        ...(inWin(day) ? [{ date: day, clicks: 999, subscriptions: 9, unsubscribes: 0, bot_starts: 0, registrations: 9, first_deposits: 9, redeposits: 0, fd_revenue_usd: '999.00', rd_revenue_usd: '0' }] : []),
+        ...(inWin(billedDay) ? [{ date: billedDay, clicks: 100, subscriptions: 20, unsubscribes: 2, bot_starts: 5, registrations: 4, first_deposits: 2, redeposits: 1, fd_revenue_usd: '60.00', rd_revenue_usd: '15.50' }] : []),
+      ],
     } : {}),
   };
 }
@@ -79,7 +84,7 @@ describe('METRA AI integration', () => {
     calls.length = 0;
     const r = await c.post('/api/integrations/metra_ai/sync');
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toMatchObject({ topups: 1, spendRows: 2, aiRows: 2, crmMissingDays: 0 });
+    expect(r.json()).toMatchObject({ topups: 1, spendRows: 3, aiRows: 2, crmMissingDays: 0 });
     expect(calls.every((x) => x.auth === `Bearer ${TOKEN}` && x.url.startsWith('https://app.metra-ai.org/api/finance-hub/export?'))).toBe(true);
     for (const x of calls) {
       const u = new URL(x.url);
@@ -111,19 +116,22 @@ describe('METRA AI integration', () => {
   it('stores sign-ups and traffic; an export without them keeps what was stored', async () => {
     const rows = async () => (await ctx.sql`select (select count(*) from metra_signups_daily)::int as s, (select count(*) from metra_traffic_daily)::int as t,
       (select signups from metra_signups_daily limit 1) as signups, (select fd_revenue_usd::text from metra_traffic_daily limit 1) as fd`)[0]!;
-    expect(await rows()).toMatchObject({ s: 1, t: 1, signups: 7, fd: '60.0000' });
+    expect(await rows()).toMatchObject({ s: 1, t: 2 });
     growthSections = false;
     await ctx.sql`update integrations set last_synced_at = '2026-12-03T00:00:00Z' where provider = 'metra_ai'`;
     const r = await c.post('/api/integrations/metra_ai/sync');
     expect(r.json()).toMatchObject({ signupRows: 0, trafficRows: 0 });
-    expect(await rows()).toMatchObject({ s: 1, t: 1 });
+    expect(await rows()).toMatchObject({ s: 1, t: 2 });
     growthSections = true;
-    const m = (await c.get('/api/metrics?preset=custom&from=2026-12-01&to=2026-12-03')).json();
+    const m = (await c.get('/api/metrics?preset=custom&from=2026-12-01&to=2026-12-15')).json();
     expect(m.available).toMatchObject({ signups: true, traffic: true });
     expect(m.signups.current).toMatchObject({ signups: 7, deposited: 2, conversionPct: '28.6', activeDeposited: 1, activeWithoutDeposit: 3, retainedPct: '50.0' });
     expect(m.traffic.current).toMatchObject({ clicks: 100, netSubscriptions: 18, firstDeposits: 2, teamRevenue: '75.50', rates: { subscribePerClickPct: '20.0', fdPerRegistrationPct: '50.0' } });
-    // METRA's own money from the traffic tools: the channel rent of that day.
-    expect(m.traffic.metraEarns.current).toMatchObject({ channels: '6.00', total: '6.00' });
+    // METRA's own money from Traffic: the per-lead charges (billing started 13-Dec).
+    expect(m.traffic.metraEarns.current).toMatchObject({ total: '12.50', charges: 25 });
+    expect(m.available).toMatchObject({ trafficFrom: '2026-12-14', trafficBillingFrom: '2026-12-13' });
+    const ai = (await c.get('/api/overview/ai?preset=custom&from=2026-12-01&to=2026-12-15')).json();
+    expect(ai.rent.parts.traffic).toMatchObject({ revenue: '12.50', charges: 25 });
   });
 
   it('CRM down → previous CRM numbers kept, warning shown', async () => {

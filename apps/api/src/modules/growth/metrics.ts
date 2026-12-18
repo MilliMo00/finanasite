@@ -15,8 +15,12 @@ import { RENT_KINDS } from '../overview/aiEconomics';
  *             recent cohort is still growing; METRA computes it at the moment of the sync.
  *  Traffic    the customers' (teams') own traffic through METRA: clicks → channel joins → their
  *             registrations → first deposits → redeposits, with the teams' revenue. That revenue is
- *             theirs; what METRA earns from it is the rent for channels and bots (shown next to it).
+ *             theirs; what METRA earns from it is the per-lead charge (traffic_leads).
+ *
+ * Traffic billing started on TRAFFIC_BILLING_FROM; before that the Traffic section was free, so
+ * traffic is counted from that day only.
  */
+export const TRAFFIC_BILLING_FROM = '2026-12-13';
 const D = (v: unknown) => new Decimal(String(v ?? 0));
 const money = (d: Decimal) => d.toFixed(2);
 /** a ÷ b as a percent with one decimal, null when b is 0. */
@@ -63,25 +67,25 @@ function trafficNumbers(r: TrafficRow) {
   };
 }
 
-const RENT_TRAFFIC_KINDS = { channels: [...RENT_KINDS.channels], bots: [...RENT_KINDS.bots] };
+const TRAFFIC_KINDS: string[] = [...RENT_KINDS.traffic];
 const kindList = (ks: string[]) => sql.join(ks.map((k) => sql`${k}`), sql`, `);
+/** Traffic rows count only once Traffic was billed. */
+const billed = sql.raw(`day >= '${TRAFFIC_BILLING_FROM}'`);
 
 async function signupsIn(db: DbOrTx, org: string, p: Period) {
   const [r] = await db.execute<SignupRow>(sql`select ${SIGNUP_COLS} from metra_signups_daily where organization_id = ${org} and day between ${p.from} and ${p.to}`);
   return signupNumbers(r!);
 }
 async function trafficIn(db: DbOrTx, org: string, p: Period) {
-  const [r] = await db.execute<TrafficRow>(sql`select ${TRAFFIC_COLS} from metra_traffic_daily where organization_id = ${org} and day between ${p.from} and ${p.to}`);
+  const [r] = await db.execute<TrafficRow>(sql`select ${TRAFFIC_COLS} from metra_traffic_daily where organization_id = ${org} and ${billed} and day between ${p.from} and ${p.to}`);
   return trafficNumbers(r!);
 }
-/** What METRA earned from the traffic tools in a period: rent for channels and bots. */
-async function rentIn(db: DbOrTx, org: string, p: Period) {
-  const [r] = await db.execute<{ channels: string; bots: string; channel_users: number | null }>(sql`
-    select coalesce(sum(amount_usd) filter (where kind in (${kindList(RENT_TRAFFIC_KINDS.channels)})), 0)::text as channels,
-           coalesce(sum(amount_usd) filter (where kind in (${kindList(RENT_TRAFFIC_KINDS.bots)})), 0)::text as bots,
-           max(users) filter (where kind in (${kindList(RENT_TRAFFIC_KINDS.channels)}))::int as channel_users
-      from metra_spend_daily where organization_id = ${org} and day between ${p.from} and ${p.to}`);
-  return { channels: money(D(r!.channels)), bots: money(D(r!.bots)), total: money(D(r!.channels).plus(r!.bots)), channelUsersMax: r!.channel_users ?? 0 };
+/** What METRA earned on Traffic in a period: the per-lead charges. */
+async function trafficEarnedIn(db: DbOrTx, org: string, p: Period) {
+  const [r] = await db.execute<{ usd: string; charges: number | null; users: number | null }>(sql`
+    select coalesce(sum(amount_usd), 0)::text as usd, sum(transactions)::int as charges, max(users)::int as users
+      from metra_spend_daily where organization_id = ${org} and kind in (${kindList(TRAFFIC_KINDS)}) and day between ${p.from} and ${p.to}`);
+  return { total: money(D(r!.usd)), charges: r!.charges ?? 0, payingUsersMax: r!.users ?? 0 };
 }
 
 /** New paying users in a period: their first-ever METRA top-up falls in it (any registration date). */
@@ -101,25 +105,25 @@ export async function buildMetrics(db: DbOrTx, org: string, period: Period, toda
     db.execute<{ s_min: string | null; s_max: string | null; t_min: string | null; t_max: string | null; s_updated: string | null }>(sql`
       select (select min(day)::text from metra_signups_daily where organization_id = ${org}) as s_min,
              (select max(day)::text from metra_signups_daily where organization_id = ${org}) as s_max,
-             (select min(day)::text from metra_traffic_daily where organization_id = ${org}) as t_min,
-             (select max(day)::text from metra_traffic_daily where organization_id = ${org}) as t_max,
+             (select min(day)::text from metra_traffic_daily where organization_id = ${org} and ${billed}) as t_min,
+             (select max(day)::text from metra_traffic_daily where organization_id = ${org} and ${billed}) as t_max,
              (select min(updated_at)::text from metra_signups_daily where organization_id = ${org}) as s_updated`),
     signupsIn(db, org, period), signupsIn(db, org, prev),
     trafficIn(db, org, period), trafficIn(db, org, prev),
-    rentIn(db, org, period), rentIn(db, org, prev),
+    trafficEarnedIn(db, org, period), trafficEarnedIn(db, org, prev),
     firstPaymentsIn(db, org, period), firstPaymentsIn(db, org, prev),
     db.execute<{ day: string; signups: number; deposited: number }>(sql`
       select day::text, signups, deposited from metra_signups_daily where organization_id = ${org} and day between ${period.from} and ${period.to} order by day`),
     db.execute<{ day: string; clicks: number; subscriptions: number; registrations: number; first_deposits: number }>(sql`
       select day::text, clicks, subscriptions, registrations, first_deposits from metra_traffic_daily
-       where organization_id = ${org} and day between ${period.from} and ${period.to} order by day`),
+       where organization_id = ${org} and ${billed} and day between ${period.from} and ${period.to} order by day`),
     db.execute<SignupRow & { m: string }>(sql`
       select to_char(day, 'YYYY-MM') as m, ${SIGNUP_COLS} from metra_signups_daily where organization_id = ${org} group by 1 order by 1`),
     db.execute<TrafficRow & { m: string }>(sql`
-      select to_char(day, 'YYYY-MM') as m, ${TRAFFIC_COLS} from metra_traffic_daily where organization_id = ${org} group by 1 order by 1`),
+      select to_char(day, 'YYYY-MM') as m, ${TRAFFIC_COLS} from metra_traffic_daily where organization_id = ${org} and ${billed} group by 1 order by 1`),
     db.execute<{ m: string; usd: string }>(sql`
       select to_char(day, 'YYYY-MM') as m, sum(amount_usd)::text as usd from metra_spend_daily
-       where organization_id = ${org} and kind in (${kindList([...RENT_TRAFFIC_KINDS.channels, ...RENT_TRAFFIC_KINDS.bots])}) group by 1`),
+       where organization_id = ${org} and kind in (${kindList(TRAFFIC_KINDS)}) group by 1`),
   ]);
   const a = avail[0]!;
   const thisMonth = today.slice(0, 7);
@@ -127,7 +131,7 @@ export async function buildMetrics(db: DbOrTx, org: string, period: Period, toda
     period, previousPeriod: prev, today,
     available: {
       signups: !!a.s_min, signupsFrom: a.s_min, signupsTo: a.s_max, signupsCheckedAt: a.s_updated,
-      traffic: !!a.t_min, trafficFrom: a.t_min, trafficTo: a.t_max,
+      traffic: !!a.t_min, trafficFrom: a.t_min, trafficTo: a.t_max, trafficBillingFrom: TRAFFIC_BILLING_FROM,
     },
     signups: {
       current: sCur, previous: sPrev,
@@ -140,7 +144,7 @@ export async function buildMetrics(db: DbOrTx, org: string, period: Period, toda
       current: tCur, previous: tPrev,
       metraEarns: { current: rCur, previous: rPrev },
       daily: tDaily.map((r) => ({ day: r.day, clicks: r.clicks, subscriptions: r.subscriptions, registrations: r.registrations, firstDeposits: r.first_deposits })),
-      byMonth: tMonths.map((r) => ({ month: r.m, partial: r.m === thisMonth, ...trafficNumbers(r), metraRent: money(D(rentMonths.find((x) => x.m === r.m)?.usd)) })),
+      byMonth: tMonths.map((r) => ({ month: r.m, partial: r.m === thisMonth, ...trafficNumbers(r), metraEarned: money(D(rentMonths.find((x) => x.m === r.m)?.usd)) })),
     },
   };
 }
@@ -154,7 +158,7 @@ export async function signupsByMonth(db: DbOrTx, org: string) {
 /** Monthly traffic totals for the financial table and the assistant. */
 export async function trafficByMonth(db: DbOrTx, org: string) {
   const rows = await db.execute<TrafficRow & { m: string }>(sql`
-    select to_char(day, 'YYYY-MM') as m, ${TRAFFIC_COLS} from metra_traffic_daily where organization_id = ${org} group by 1`);
+    select to_char(day, 'YYYY-MM') as m, ${TRAFFIC_COLS} from metra_traffic_daily where organization_id = ${org} and ${billed} group by 1`);
   return new Map(rows.map((r) => [r.m, trafficNumbers(r)]));
 }
 

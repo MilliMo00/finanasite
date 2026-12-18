@@ -40,6 +40,7 @@ const SPEND: Record<string, string[]> = {
   bots: ['bot_monthly'],
   crmAi: ['crm_ai_daily'],
   boosts: ['boost_charge', 'reaction_charge'],
+  traffic: ['traffic_leads'],
 };
 const POST_KINDS = SPEND.posts!;
 const D = (v: unknown) => new Decimal(String(v ?? 0));
@@ -144,7 +145,7 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
       trafficRegistrations: trafficMonths.get(m)?.registrations ?? null,
       trafficFirstDeposits: trafficMonths.get(m)?.firstDeposits ?? null,
       trafficTeamRevenue: trafficMonths.get(m)?.teamRevenue ?? null,
-      rentChannelsBots: money(sp([...SPEND.channels!, ...SPEND.bots!])),
+      trafficEarned: money(sp(SPEND.traffic!)),
     };
   });
 
@@ -182,7 +183,7 @@ export async function buildFinTable(db: DbOrTx, org: string, today = new Date().
   rows.forEach((r, i) => { (r as typeof r & { withdrawn: string }).withdrawn = money(withdrawals[i]!); });
 
   const sum = (f: (r: (typeof rows)[number]) => string) => money(rows.reduce((s, r) => s.plus(f(r)), D(0)));
-  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned', 'aiPaid', 'aiUsage', 'aiEarned', 'postsAiPaid', 'postsAiCost', 'postsAiEarned', 'rent', 'product', 'rentChannelsBots'] as const;
+  const moneyKeys = ['revenue', 'fees', 'netIn', 'ai', 'openrouter', 'google', 'aiOther', 'salaries', 'marketing', 'tech', 'other', 'tests', 'costs', 'gross', 'net', 'crmAiPaid', 'crmAiCost', 'crmAiEarned', 'aiPaid', 'aiUsage', 'aiEarned', 'postsAiPaid', 'postsAiCost', 'postsAiEarned', 'rent', 'product', 'trafficEarned'] as const;
   const totals = Object.fromEntries(moneyKeys.map((k) => [k, sum((r) => r[k])])) as Record<(typeof moneyKeys)[number], string>;
   const revenue = D(totals.revenue);
   return {

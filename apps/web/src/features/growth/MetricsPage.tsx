@@ -162,6 +162,7 @@ function TrafficTab({ d }: { d: Metrics }) {
   if (!d.available.traffic) return <NotYet what="traffic" />;
   return (
     <>
+      <p className="mb-4 text-[12.5px] text-ink-subtle">{t('Traffic is counted from {0}: billing for it started that day, before it was free.', { 0: formatDate(d.available.trafficBillingFrom) })}</p>
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label={t('Clicks')} explanation={t('Clicks on the teams\' landing pages tracked by METRA.')} value={int(cur.clicks)} change={change(cur.clicks, prev.clicks)} />
         <KpiCard label={t('Channel subscribers')} explanation={t('Joined the teams\' channels minus those who left.')}
@@ -170,13 +171,9 @@ function TrafficTab({ d }: { d: Metrics }) {
         <KpiCard label={t('First deposits (teams)')} explanation={t('First deposits the teams reported through METRA (postbacks), with redeposits after them.')}
           value={int(cur.firstDeposits)} change={change(cur.firstDeposits, prev.firstDeposits)}
           footnote={t('{0} registrations · {1} redeposits', { 0: int(cur.registrations), 1: int(cur.redeposits) })} />
-        <KpiCard label={t('METRA earned on traffic tools')} explanation={t('What the teams paid METRA for channels and bots in the period. This is our money; the deposits below are the teams\' money.')}
+        <KpiCard label={t('METRA earned on traffic tools')} explanation={t('What METRA charged the teams for leads in the period (Traffic billing). This is our money; the deposits below are the teams\' money.')}
           value={formatMoney(earn.total)} change={change(Number(earn.total), Number(tr.metraEarns.previous.total))}
-          details={<Breakdown rows={[
-            { label: t('Channels'), value: formatMoney(earn.channels), op: '' },
-            { label: t('Bots'), value: formatMoney(earn.bots), op: '+' },
-            { op: '=', label: t('Total'), value: formatMoney(earn.total) },
-          ]} note={earn.channelUsersMax ? t('Up to {0} users paid for channels on one day.', { 0: int(earn.channelUsersMax) }) : undefined} />} />
+          footnote={earn.charges ? t('{0} leads charged · up to {1} teams a day', { 0: int(earn.charges), 1: int(earn.payingUsersMax) }) : undefined} />
       </div>
 
       <div className="mb-5 grid gap-5 xl:grid-cols-5">
@@ -213,12 +210,12 @@ function TrafficTab({ d }: { d: Metrics }) {
       </div>
 
       <Card className="mb-5">
-        <CardHeader title={t('By month')} tip={t('All teams. METRA rent = what the teams paid us for channels and bots that month.')} />
+        <CardHeader title={t('By month')} tip={t('All teams. Our income = what METRA charged for leads that month.')} />
         <div className="overflow-x-auto">
           <Table>
             <THead><tr>
               <Th>{t('Month')}</Th><Th numeric>{t('Clicks')}</Th><Th numeric>{t('Subscribers')}</Th><Th numeric>{t('Click → join')}</Th><Th numeric>{t('Registrations')}</Th>
-              <Th numeric>{t('First deposits')}</Th><Th numeric>{t('Reg → FD')}</Th><Th numeric>{t('Teams\' revenue')}</Th><Th numeric>{t('METRA rent')}</Th>
+              <Th numeric>{t('First deposits')}</Th><Th numeric>{t('Reg → FD')}</Th><Th numeric>{t('Teams\' revenue')}</Th><Th numeric>{t('Our income')}</Th>
             </tr></THead>
             <TBody>
               {[...tr.byMonth].reverse().map((m) => (
@@ -231,7 +228,7 @@ function TrafficTab({ d }: { d: Metrics }) {
                   <Td numeric>{int(m.firstDeposits)}</Td>
                   <Td numeric className="text-ink-muted">{pctText(m.rates.fdPerRegistrationPct)}</Td>
                   <Td numeric>{Number(m.teamRevenue) ? formatMoney(m.teamRevenue) : '—'}</Td>
-                  <Td numeric className={cn('font-medium', Number(m.metraRent) > 0 && 'text-positive')}>{Number(m.metraRent) ? formatMoney(m.metraRent) : '—'}</Td>
+                  <Td numeric className={cn('font-medium', Number(m.metraEarned) > 0 && 'text-positive')}>{Number(m.metraEarned) ? formatMoney(m.metraEarned) : '—'}</Td>
                 </Tr>
               ))}
             </TBody>
