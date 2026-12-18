@@ -129,7 +129,19 @@ async function upsertWithdrawal(tx: Tx, org: string, inv: TribitInvoice, externa
   const payloadHash = hashOf(values);
   const reg = await registry(tx, org, 'transfer', externalId);
   let outcome: UpsertOutcome = corrected ? 'updated' : 'unchanged';
-  if (!existing) {
+  // The same withdrawal entered by hand (same account and amount, within 2 days): take that row over
+  // instead of adding a second one, so the move is counted once. Its destination account is kept.
+  const [manual] = existing ? [] : await tx.select().from(transfers)
+    .where(and(eq(transfers.organizationId, org), isNull(transfers.deletedAt), isNull(transfers.externalId), sql`${transfers.source} <> 'tribit_api'`,
+      eq(transfers.fromAccountId, from.id), eq(transfers.amountSent, values.amountSent), eq(transfers.currencySent, asset),
+      sql`abs(${transfers.occurredOn} - ${occurredOn}::date) <= 2`))
+    .orderBy(transfers.createdAt).limit(1);
+  if (manual) {
+    const adopted = { ...values, toAccountId: manual.toAccountId };
+    await updateAudited(tx, transfers, manual, { ...adopted, source: 'tribit_api', externalId }, ctx, 'transfer');
+    await register(tx, org, 'transfer', externalId, manual.id, hashOf(adopted));
+    outcome = 'updated';
+  } else if (!existing) {
     const row = await insertAudited<typeof transfers.$inferSelect>(tx, transfers, { ...values, organizationId: org, source: 'tribit_api', externalId, createdBy: null }, ctx, 'transfer');
     await register(tx, org, 'transfer', externalId, row.id, payloadHash);
     outcome = corrected ? 'updated' : 'created';

@@ -2133,4 +2133,5 @@ export const ru: Record<string, string> = {
   "Recurring payments": "Регулярные платежи",
   "Approved payouts to partners": "Одобренные выплаты партнёрам",
   "Profit share": "Бонус с прибыли",
+  "This TriBit withdrawal is already recorded by the integration. Entering it by hand would count it twice.": "Этот вывод с TriBit уже записан интеграцией. Если внести его вручную, он посчитается дважды.",
 };

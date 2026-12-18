@@ -41,7 +41,14 @@ export async function buildTransfer(tx: Tx, org: string, body: unknown) {
 
 /** Create a transfer with its audit entry (inside the caller's transaction). */
 export async function createTransfer(tx: Tx, org: string, body: unknown, req: FastifyRequest) {
-  return insertAudited(tx, transfers, { ...(await buildTransfer(tx, org, body)), organizationId: org, createdBy: req.auth!.userId }, auditCtx(req), 'transfer');
+  const values = await buildTransfer(tx, org, body);
+  // A TriBit withdrawal arrives by itself through the integration: entering it by hand too counts it twice.
+  const [imported] = await tx.select({ id: transfers.id }).from(transfers)
+    .where(and(eq(transfers.organizationId, org), eq(transfers.source, 'tribit_api'), isNull(transfers.deletedAt),
+      eq(transfers.fromAccountId, values.fromAccountId), eq(transfers.amountSent, values.amountSent),
+      sql`abs(${transfers.occurredOn} - ${values.occurredOn}::date) <= 2`)).limit(1);
+  if (imported) throw conflict('This TriBit withdrawal is already recorded by the integration. Entering it by hand would count it twice.');
+  return insertAudited(tx, transfers, { ...values, organizationId: org, createdBy: req.auth!.userId }, auditCtx(req), 'transfer');
 }
 
 export default async function accountRoutes(app: FastifyInstance, { db }: { db: Db }) {
@@ -130,9 +137,7 @@ export default async function accountRoutes(app: FastifyInstance, { db }: { db: 
 
   app.post('/transfers', write, async (req, reply) => {
     const org = req.auth!.organizationId;
-    const row = await db.transaction(async (tx) =>
-      insertAudited(tx, transfers, { ...(await buildTransfer(tx, org, req.body)), organizationId: org, createdBy: req.auth!.userId }, auditCtx(req), 'transfer'),
-    );
+    const row = await db.transaction((tx) => createTransfer(tx, org, req.body, req));
     return reply.code(201).send(row);
   });
 

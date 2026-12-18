@@ -186,6 +186,26 @@ describe('TriBit integration', () => {
     expect(Number(total)).toBe(415); // 100 + 120 + 95 + 100 (partial, later paid); the 240 withdrawal is not revenue
   });
 
+  it('a withdrawal entered by hand is taken over by the import, and is not entered again by hand', async () => {
+    const accs = (await c.get('/api/accounts')).json();
+    const tribitAcc = accs.find((a: any) => a.name === 'TriBit USDT');
+    const wallet = (await c.post('/api/accounts', { name: 'Main wallet', type: 'crypto_wallet', currency: 'USDT', openingBalance: '0' })).json();
+    const manual = await c.post('/api/transfers', { occurredOn: '2026-11-27', fromAccountId: tribitAcc.id, toAccountId: wallet.id, amountSent: '500' });
+    expect(manual.statusCode).toBe(201);
+    invoices = [...invoices, invoice('INV-WD000002', 'paid', { type: 'dw', created: '2026-11-27 10:00:00', date_finished: '2026-11-27 10:30:00', order_id: 'None', amount_paid: 500, amount_paid_usd: 500, fee: 0, service_fee: 0, service_fee_usd: 0, received: 500, received_usd: 500 }) as any];
+    await ctx.sql`update integrations set last_synced_at = null where provider = 'tribit'`;
+    expect((await c.post('/api/integrations/tribit/sync')).json()).toMatchObject({ errors: 0 });
+    const rows = await ctx.sql`select id, external_id, to_account_id from transfers where deleted_at is null and amount_sent = 500`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: manual.json().id, external_id: 'INV-WD000002', to_account_id: wallet.id });
+    // Idempotent after the takeover
+    await ctx.sql`update integrations set last_synced_at = null where provider = 'tribit'`;
+    expect((await c.post('/api/integrations/tribit/sync')).json()).toMatchObject({ created: 0, updated: 0, errors: 0 });
+    // Entering it again by hand is refused.
+    const again = await c.post('/api/transfers', { occurredOn: '2026-11-28', fromAccountId: tribitAcc.id, toAccountId: wallet.id, amountSent: '500' });
+    expect(again.statusCode).toBe(409);
+  });
+
   it('a deleted record is not re-imported, and disconnect keeps the data', async () => {
     const [t] = await ctx.sql`select id from crypto_transactions where external_id = 'INV-OVER0002'`;
     const del = await ctx.app.inject({ method: 'DELETE', url: `/api/crypto/${t!.id}`, headers: { cookie: c.cookie, 'x-requested-with': 'metra' } });
