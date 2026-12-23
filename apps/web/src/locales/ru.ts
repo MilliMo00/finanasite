@@ -2156,4 +2156,13 @@ export const ru: Record<string, string> = {
   "Minus / plus": "Минус / плюс",
   "At the pace of {0} alone ({1}) — about {2} months.": "Если считать только по месяцу {0} ({1}) — примерно {2} мес.",
   "{0} alone: {1}.": "Только {0}: {1}.",
+  // Strategy payments
+  "Record a payment": "Записать оплату",
+  "of {0} · {1} left": "из {0} · осталось {1}",
+  "Payments": "Оплаты",
+  "paid {0} of {1} · {2} left": "оплачено {0} из {1} · осталось {2}",
+  "No payments yet. \"Record a payment\" creates an expense from the wallet you choose; pay in parts — add each part when you pay it.": "Оплат пока нет. «Записать оплату» создаёт расход с выбранного кошелька. Платите частями — добавляйте каждую часть, когда её оплатили.",
+  "Delete this payment?": "Удалить эту оплату?",
+  "The expense {0} is deleted: it leaves the spend of the strategy and the wallet balance goes back up.": "Расход {0} удалится: он уйдёт из трат стратегии, а баланс кошелька вернётся.",
+  "Could not open the payment": "Не удалось открыть оплату",
 };

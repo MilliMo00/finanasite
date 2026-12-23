@@ -13,7 +13,8 @@ import { formError } from '@/lib/form';
 import { formatDate, formatMoney } from '@/lib/format';
 import { intlLocale, t } from '@/lib/i18n';
 import { useMe } from '@/features/auth/useAuth';
-import { useFinanceMutation } from '@/features/finance/api';
+import { useFinanceMutation, useReference, type Expense } from '@/features/finance/api';
+import { ExpenseDialog } from '@/features/finance/ExpenseDialog';
 import { RowMenu } from '@/features/finance/RowMenu';
 import { useMarketing } from '@/features/operations/api';
 import { CostAreaBreakdown, CostAreaKpis } from '@/features/operations/CostAreaSections';
@@ -50,7 +51,7 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
   );
 }
 
-function StrategyCard({ s, onOpen, onNote, menu }: { s: Strategy; onOpen: () => void; onNote?: () => void; menu?: ReactNode }) {
+function StrategyCard({ s, onOpen, onNote, onPay, menu }: { s: Strategy; onOpen: () => void; onNote?: () => void; onPay?: () => void; menu?: ReactNode }) {
   return (
     <Card className="flex flex-col p-4 transition-shadow hover:shadow-pop">
       <button type="button" onClick={onOpen} className="text-left">
@@ -68,7 +69,7 @@ function StrategyCard({ s, onOpen, onNote, menu }: { s: Strategy; onOpen: () => 
         </div>
         {s.notes && <p className="mt-2 line-clamp-2 text-[12.5px] text-ink-muted">{s.notes}</p>}
         <div className="mt-3 grid grid-cols-4 gap-2 border-t border-border pt-3">
-          <Stat label={t('Spent')} value={s.spend ? formatMoney(s.spend) : '—'} hint={s.budgetUsd ? t('Budget {0}', { 0: formatMoney(s.budgetUsd) }) : undefined} />
+          <Stat label={t('Spent')} value={s.spend ? formatMoney(s.spend) : '—'} hint={s.budgetUsd ? (s.spend ? t('of {0} · {1} left', { 0: formatMoney(s.budgetUsd), 1: formatMoney(Math.max(0, Number(s.budgetUsd) - s.spend)) }) : t('Budget {0}', { 0: formatMoney(s.budgetUsd) })) : undefined} />
           <Stat label={t('Audience')} value={int(s.results.audience)} />
           <Stat label={t('Sign-ups')} value={int(s.results.signups)} />
           <Stat label={t('Per sign-up')} value={s.costPerSignup === null ? '—' : formatMoney(s.costPerSignup)} />
@@ -79,6 +80,7 @@ function StrategyCard({ s, onOpen, onNote, menu }: { s: Strategy; onOpen: () => 
           {s.background ? <Background b={s.background} /> : s.results.lastOn ? t('Last note {0}', { 0: formatDate(s.results.lastOn) }) : t('No results noted yet')}
         </span>
         <span className="flex shrink-0 items-center gap-1">
+          {onPay && <Button size="sm" variant="secondary" onClick={onPay}>{t('Record a payment')}</Button>}
           {onNote && s.status !== 'draft' && <Button size="sm" variant="secondary" onClick={onNote}>{t('Note a result')}</Button>}
           {menu}
         </span>
@@ -110,11 +112,13 @@ function WeeklyChart({ data, start }: { data: Array<{ week: string; signups: num
   );
 }
 
-function StrategyView({ id, onClose, onEdit, canWrite }: { id: string | null; onClose: () => void; onEdit: (s: Strategy) => void; canWrite: boolean }) {
+function StrategyView({ id, onClose, onEdit, onPay, canWrite }: { id: string | null; onClose: () => void; onEdit: (s: Strategy) => void; onPay: (s: Strategy, expenseId?: string) => void; canWrite: boolean }) {
   const q = useStrategy(id);
   const [result, setResult] = useState<{ open: boolean; item: StrategyResult | null }>({ open: false, item: null });
   const [deleting, setDeleting] = useState<StrategyResult | null>(null);
   const del = useFinanceMutation((rid: string) => api.delete(`/campaigns/${id}/results/${rid}`));
+  const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null);
+  const delExpense = useFinanceMutation((eid: string) => api.delete(`/expenses/${eid}`));
   const s = q.data;
   return (
     <>
@@ -122,6 +126,7 @@ function StrategyView({ id, onClose, onEdit, canWrite }: { id: string | null; on
         description={s ? [t(STRATEGY_STATUS[s.status] ?? s.status), s.platform, s.startOn && `${formatDate(s.startOn)}${s.endOn ? ` – ${formatDate(s.endOn)}` : ''}`].filter(Boolean).join(' · ') : undefined}
         footer={s && canWrite ? <>
           <Button variant="secondary" onClick={() => onEdit(s)}>{t('Edit strategy')}</Button>
+          <Button variant="secondary" onClick={() => onPay(s)}>{t('Record a payment')}</Button>
           <Button onClick={() => setResult({ open: true, item: null })}><Plus className="size-4" />{t('Note a result')}</Button>
         </> : undefined}>
         {!s ? <PageLoader /> : (
@@ -200,13 +205,22 @@ function StrategyView({ id, onClose, onEdit, canWrite }: { id: string | null; on
             </section>
 
             <section>
-              <h4 className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-ink-faint">{t('Expenses')}</h4>
-              {!s.expenses.length ? <p className="text-ink-subtle">{t('No expenses linked. When you add an expense, pick this strategy in "Marketing strategy" and it is counted here.')}</p> : (
+              <h4 className="mb-1 flex items-baseline justify-between gap-3 text-[12px] font-semibold uppercase tracking-wider text-ink-faint">
+                <span>{t('Payments')}</span>
+                {s.budgetUsd ? <span className="normal-case tracking-normal text-ink-subtle">{t('paid {0} of {1} · {2} left', { 0: formatMoney(s.spend), 1: formatMoney(s.budgetUsd), 2: formatMoney(Math.max(0, Number(s.budgetUsd) - s.spend)) })}</span> : null}
+              </h4>
+              {!s.expenses.length ? <p className="text-ink-subtle">{t('No payments yet. "Record a payment" creates an expense from the wallet you choose; pay in parts — add each part when you pay it.')}</p> : (
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {s.expenses.map((e) => (
                     <li key={e.id} className="flex items-center justify-between gap-3 px-3 py-2">
                       <span className="min-w-0 truncate"><span className="mr-2 text-ink-faint">{formatDate(e.occurredOn)}</span>{e.description ?? e.vendor ?? '—'}</span>
-                      <span className="shrink-0 font-medium tabular">{formatMoney(e.amountUsd)}</span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <span className="font-medium tabular">{formatMoney(e.amountUsd)}</span>
+                        {canWrite && <RowMenu items={[
+                          { label: t('Edit'), onSelect: () => onPay(s, e.id) },
+                          { label: t('Delete'), danger: true, onSelect: () => { delExpense.reset(); setRemoving({ id: e.id, label: `${formatDate(e.occurredOn)} · ${formatMoney(e.amountUsd)}` }); } },
+                        ]} />}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -216,6 +230,9 @@ function StrategyView({ id, onClose, onEdit, canWrite }: { id: string | null; on
         )}
       </Dialog>
       {id && <ResultDialog open={result.open} onOpenChange={(o) => setResult((r) => ({ ...r, open: o }))} strategyId={id} item={result.item} />}
+      <ConfirmDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={t('Delete this payment?')}
+        description={t('The expense {0} is deleted: it leaves the spend of the strategy and the wallet balance goes back up.', { 0: removing?.label ?? '' })}
+        loading={delExpense.isPending} error={formError(delExpense.error)} onConfirm={() => delExpense.mutate(removing!.id, { onSuccess: () => setRemoving(null) })} />
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)} title={t('Delete this note?')} description={t('The note is removed from the strategy. Its expenses stay.')} loading={del.isPending} error={formError(del.error)}
         onConfirm={() => del.mutate(deleting!.id, { onSuccess: () => setDeleting(null) })} />
     </>
@@ -232,6 +249,16 @@ export function MarketingPage() {
   const [noting, setNoting] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Strategy | null>(null);
   const del = useFinanceMutation((id: string) => api.delete(`/campaigns/${id}`));
+  const ref = useReference().data;
+  const [paying, setPaying] = useState<{ s: Strategy; expense: Expense | null } | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
+  // Edit a payment: load the full expense first, then open the usual expense form.
+  const pay = async (s: Strategy, expenseId?: string) => {
+    setPayError(null);
+    if (!expenseId) return setPaying({ s, expense: null });
+    try { setPaying({ s, expense: await api.get<Expense>(`/expenses/${expenseId}`) }); } catch (e) { setPayError(formError(e) ?? t('Could not open the payment')); }
+  };
+  const marketingCat = ref?.categories.find((c) => !c.parentId && c.name === 'Marketing')?.id ?? '';
   if (q.isPending) return <PageLoader />;
   const r = q.data!;
   const list = r.campaigns;
@@ -263,7 +290,7 @@ export function MarketingPage() {
             {!items.length ? <p className="rounded-card border border-dashed border-border px-4 py-5 text-[13px] text-ink-faint">{t(g.empty)}</p> : (
               <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
                 {items.map((s) => (
-                  <StrategyCard key={s.id} s={s} onOpen={() => setViewing(s.id)} onNote={canWrite ? () => setNoting(s.id) : undefined}
+                  <StrategyCard key={s.id} s={s} onOpen={() => setViewing(s.id)} onNote={canWrite ? () => setNoting(s.id) : undefined} onPay={canWrite ? () => pay(s) : undefined}
                     menu={canWrite ? <RowMenu items={[
                       { label: t('Edit'), onSelect: () => setEditing({ open: true, item: s }) },
                       { label: t('Delete'), danger: true, onSelect: () => { del.reset(); setDeleting(s); } },
@@ -290,7 +317,10 @@ export function MarketingPage() {
       </div>
 
       <StrategyDialog open={editing.open} onOpenChange={(o) => setEditing((e) => ({ ...e, open: o }))} item={editing.item} onSaved={(id) => !editing.item && setViewing(id)} />
-      <StrategyView id={viewing} onClose={() => setViewing(null)} canWrite={canWrite} onEdit={(s) => setEditing({ open: true, item: s })} />
+      <StrategyView id={viewing} onClose={() => setViewing(null)} canWrite={canWrite} onEdit={(s) => setEditing({ open: true, item: s })} onPay={pay} />
+      <ExpenseDialog open={!!paying} onOpenChange={(o) => !o && setPaying(null)} expense={paying?.expense ?? null}
+        defaults={paying ? { campaignId: paying.s.id, categoryId: marketingCat, status: 'paid', description: `${paying.s.name} — ${t('payment')}${paying.s.expenseCount ? ` ${paying.s.expenseCount + 1}` : ''}` } : undefined} />
+      {payError && <ConfirmDialog open onOpenChange={() => setPayError(null)} title={t('Could not open the payment')} description={payError} onConfirm={() => setPayError(null)} />}
       {noting && <ResultDialog open={!!noting} onOpenChange={(o) => !o && setNoting(null)} strategyId={noting} />}
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)} title={t('Delete strategy?')}
         description={t('Only strategies with no linked expenses can be deleted. Otherwise mark it "Tested" or "Dropped".')} loading={del.isPending} error={formError(del.error)}
